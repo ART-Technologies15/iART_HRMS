@@ -48,6 +48,13 @@ const LeavesPage = () => {
   const [showFilter, setShowFilter] = useState(false);
 
   const [leaves, setLeaves] = useState([]);
+
+  const [leaveBalanceInfo, setLeaveBalanceInfo] = useState({
+    balance: 0,
+    extraLOP: 0,
+    updatedOn: null,
+  });
+
   const [rejectModal, setRejectModal] = useState({ open: false, leave: null });
   const [confirmation, setConfirmation] = useState({
     open: false,
@@ -63,10 +70,11 @@ const LeavesPage = () => {
     reason: "",
     status: "",
   });
-  const leaveBalance = user?.leaveInfo?.balance ?? 0;
-  const lop = user?.leaveInfo?.extraLOP ?? 0;
-  const lastUpdated = user?.leaveInfo?.updatedOn
-    ? new Date(user.leaveInfo.updatedOn).toLocaleDateString("en-GB", {
+  const leaveBalance = leaveBalanceInfo.balance;
+  const lop = leaveBalanceInfo.extraLOP;
+
+  const lastUpdated = leaveBalanceInfo.updatedOn
+    ? new Date(leaveBalanceInfo.updatedOn).toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -74,6 +82,7 @@ const LeavesPage = () => {
     : "-";
 
   // fetch
+
   const fetchLeaves = async () => {
     try {
       if (role === "admin") {
@@ -81,18 +90,27 @@ const LeavesPage = () => {
         setLeaves(res.leaves || []);
       } else {
         const params = {};
+
         if (filters.fromDate) params.startDate = filters.fromDate;
         if (filters.toDate) params.endDate = filters.toDate;
 
         const res = await getMyLeaves(user._id, params);
+
         setLeaves(res.leaves || []);
+
+        setLeaveBalanceInfo({
+          balance: res.leaveBalance?.balance ?? 0,
+          extraLOP: res.leaveBalance?.extraLOP ?? 0,
+          updatedOn: res.leaveBalance?.updatedOn ?? null,
+        });
       }
     } catch (err) {
-      console.error("aaha hai fassad di jaad", err);
+      console.error("Error fetching leaves:", err);
       toast.error(err?.message || "Failed to fetch leaves");
       setLeaves([]);
     }
   };
+
 
   useEffect(() => {
     if (!user) return; // don't call the API until user exists
