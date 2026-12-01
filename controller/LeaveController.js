@@ -349,11 +349,22 @@ export const getMyLeaves = async (req, res) => {
     const { userId } = req.params;
     const { startDate, endDate } = req.query;
 
-    // Authorization: user can view only own leaves, admin can view anyone
+    // Authorization
     if (req.user.role !== "admin" && req.user._id.toString() !== userId) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to view these leave records.",
+      });
+    }
+
+    // Fetch leave balance
+    const user = await User.findById(userId)
+      .select("leaveInfo");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
       });
     }
 
@@ -368,12 +379,9 @@ export const getMyLeaves = async (req, res) => {
     }
 
     const leaves = await Leave.find(query)
-      // .populate("approvedBy", "name email role")
-      // .populate("rejectedBy", "name email role")
-      // .populate("cancelledBy", "name email role")
       .sort({ createdAt: -1 });
 
-    // Simple summary (no free/paid days calculation now)
+    // Leave summary
     const summary = {
       totalLeaves: leaves.length,
       pending: 0,
@@ -383,18 +391,30 @@ export const getMyLeaves = async (req, res) => {
     };
 
     leaves.forEach((l) => {
-      summary[l.status] += 1;
+      if (Object.prototype.hasOwnProperty.call(summary, l.status)) {
+        summary[l.status] += 1;
+      }
     });
 
     return res.status(200).json({
       success: true,
       message: "Leave records fetched successfully.",
       count: leaves.length,
+
+      // Leave balance
+      leaveBalance: {
+        balance: user.leaveInfo?.balance ?? 0,
+        extraLOP: user.leaveInfo?.extraLOP ?? 0,
+        updatedOn: user.leaveInfo?.updatedOn ?? null,
+      },
+
       summary,
       leaves,
     });
+
   } catch (err) {
     console.error("Error fetching leaves:", err);
+
     return res.status(500).json({
       success: false,
       message: "Server error while fetching leaves.",

@@ -840,10 +840,19 @@ export const getAttendanceByDateForAdmin = async (req, res) => {
       });
     }
 
-    let { date } = req.params;
+    const { date } = req.params;
     const nowIST = moment().utcOffset("+05:30");
 
-    const targetDate = date ? moment(date).utcOffset("+05:30") : nowIST.clone();
+    const targetDate = date
+      ? moment(date).utcOffset("+05:30")
+      : nowIST.clone();
+
+    if (!targetDate.isValid()) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance date.",
+      });
+    }
 
     const dayStart = targetDate.clone().startOf("day").toDate();
     const dayEnd = targetDate.clone().endOf("day").toDate();
@@ -853,7 +862,7 @@ export const getAttendanceByDateForAdmin = async (req, res) => {
     const users = await User.find(
       {
         isActive: true,
-        role: { $ne: "admin" }, // Exclude admins
+        role: { $ne: "admin" },
       },
       "_id name email role"
     ).lean();
@@ -865,15 +874,21 @@ export const getAttendanceByDateForAdmin = async (req, res) => {
     }).lean();
 
     const attMap = new Map();
+
     attendanceDocs.forEach((doc) => {
       doc.records?.forEach((r) => {
-        if (moment(r.date).isSame(dayStart, "day")) {
+        if (moment(r.date).utcOffset("+05:30").isSame(targetDate, "day")) {
           attMap.set(String(doc.userId), r);
         }
       });
     });
 
-    const WORK_SECONDS = 8 * 3600; // 8 hours = full day
+    // Same thresholds as getAttendanceRecord
+    const FOUR_HOURS = 4 * 60 * 60;
+    const SIX_HOURS = 6 * 60 * 60;
+
+    const todayKey = nowIST.format("YYYY-MM-DD");
+    const targetDateKey = targetDate.format("YYYY-MM-DD");
 
     const data = users.map((u) => {
       const record = attMap.get(String(u._id));
@@ -891,78 +906,82 @@ export const getAttendanceByDateForAdmin = async (req, res) => {
         };
       }
 
-      // ----- HAS ATTENDANCE -----
-      if (record?.punchIn) {
-        const punchIn = new Date(record.punchIn);
-
-        // If user hasn't punched out yet, calculate till current time
-        const punchOut = record.punchOut
-          ? new Date(record.punchOut)
-          : new Date();
-
-        let totalSeconds;
-
-        if (record.punchOut) {
-          // Use stored value after punch out
-          totalSeconds = record.totalHours || 0;
-        } else {
-          // Live calculation
-          totalSeconds = Math.max(
-            0,
-            Math.floor((punchOut.getTime() - punchIn.getTime()) / 1000)
-          );
-        }
-
-        const percent = Number(
-          ((totalSeconds / WORK_SECONDS) * 100).toFixed(2)
-        );
-
-        let status;
-
-        if (percent < 40) {
-          status = "Absent";
-        } else if (percent < 81.25) {
-          status = "Half Day";
-        } else {
-          status = "Present";
-        }
-
-        const punchInIST = moment(punchIn).utcOffset("+05:30");
-        const mins = punchInIST.hours() * 60 + punchInIST.minutes();
-
+      // ----- NO ATTENDANCE -----
+      if (!record?.punchIn) {
         return {
           userId: u._id,
           name: u.name,
-          punchIn,
-          punchOut: record.punchOut ? new Date(record.punchOut) : "",
-          totalHours: totalSeconds,
-          status,
-          onTime: mins <= 600,
-          percent,
+          punchIn: "",
+          punchOut: "",
+          totalHours: 0,
+          status: "Absent",
+          onTime: null,
         };
       }
 
-      // ----- NO ATTENDANCE -----
+      // ----- CALCULATE WORKING DURATION -----
+      const punchIn = new Date(record.punchIn);
+      const punchOut = record.punchOut
+        ? new Date(record.punchOut)
+        : null;
+
+      let totalSeconds = 0;
+
+      if (punchOut) {
+        // Use stored working duration when available.
+        // Preserve zero if it is an intentionally stored value.
+        totalSeconds =
+          record.totalHours != null
+            ? Math.max(0, Number(record.totalHours) || 0)
+            : Math.max(
+              0,
+              Math.floor((punchOut.getTime() - punchIn.getTime()) / 1000)
+            );
+      } else if (targetDateKey === todayKey) {
+        // Live calculation only for today's active attendance.
+        totalSeconds = Math.max(
+          0,
+          Math.floor((nowIST.valueOf() - punchIn.getTime()) / 1000)
+        );
+      }
+
+      // ----- SAME STATUS LOGIC AS getAttendanceRecord -----
+      let status = "Absent";
+
+      if (totalSeconds >= SIX_HOURS) {
+        status = "Present";
+      } else if (totalSeconds >= FOUR_HOURS) {
+        status = "Half Day";
+      }
+
+      // ----- ON-TIME CHECK -----
+      const punchInIST = moment(punchIn).utcOffset("+05:30");
+      const mins = punchInIST.hours() * 60 + punchInIST.minutes();
+
       return {
         userId: u._id,
         name: u.name,
-        punchIn: "",
-        punchOut: "",
-        totalHours: 0,
-        status: "Absent",
-        onTime: null,
+        punchIn,
+        punchOut: punchOut || "",
+        totalHours: totalSeconds,
+        status,
+        onTime: mins <= 600,
+        percent: Number(
+          ((totalSeconds / (8 * 3600)) * 100).toFixed(2)
+        ),
       };
     });
 
     return res.status(200).json({
       success: true,
-      date: targetDate.format("YYYY-MM-DD"),
+      date: targetDateKey,
       isHoliday,
       count: data.length,
       data,
     });
   } catch (err) {
     console.error("Error in getAttendanceByDateForAdmin:", err);
+
     return res.status(500).json({
       success: false,
       message: "Server error while fetching attendance by date.",
@@ -1250,11 +1269,29 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
       });
     }
 
-    const requestedMonth = Number(month); // 1-based — keep for history lookup & "is current month" check
+    const requestedMonth = Number(month);
     year = Number(year);
-    month = requestedMonth - 1; // 0-based — used for date math below (unchanged)
 
-    const startOfMonth = moment.tz({ year, month, day: 1 }, "Asia/Kolkata");
+    if (
+      !Number.isInteger(requestedMonth) ||
+      requestedMonth < 1 ||
+      requestedMonth > 12 ||
+      !Number.isInteger(year) ||
+      year < 1900
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid month or year.",
+      });
+    }
+
+    month = requestedMonth - 1;
+
+    const startOfMonth = moment.tz(
+      { year, month, day: 1 },
+      "Asia/Kolkata"
+    );
+
     const endOfMonth = startOfMonth.clone().endOf("month");
     const totalDays = endOfMonth.date();
 
@@ -1263,44 +1300,54 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
       role: { $ne: "admin" },
     };
 
-    if (role) {
-      if (role === "employee/hr" || role === "employee" || role === "hr") {
-        userQuery.role = { $in: ["employee", "hr"] };
-      } else if (role === "intern" || role === "trainee") {
-        userQuery.role = role;
-      }
+    if (
+      role === "employee/hr" ||
+      role === "employee" ||
+      role === "hr"
+    ) {
+      userQuery.role = { $in: ["employee", "hr"] };
+    } else if (role === "intern" || role === "trainee") {
+      userQuery.role = role;
     }
 
     const users = await User.find(userQuery).lean();
 
+    const userIds = users.map((u) => u._id);
+
     const attendanceDocs = await Attendance.find({
-      userId: { $in: users.map(u => u._id) },
+      userId: { $in: userIds },
     }).lean();
 
     const attendanceMap = new Map();
-    attendanceDocs.forEach(doc => {
+
+    attendanceDocs.forEach((doc) => {
       attendanceMap.set(String(doc.userId), doc.records || []);
     });
 
-    // ---------- LEAVE BALANCE HISTORY LOOKUP FOR REQUESTED MONTH ----------
+    // ---------- LEAVE BALANCE HISTORY ----------
     const leaveHistoryDocs = await LeaveBalanceHistory.find({
-      userId: { $in: users.map(u => u._id) },
+      userId: { $in: userIds },
       month: requestedMonth,
       year,
     }).lean();
 
     const leaveHistoryMap = new Map();
-    leaveHistoryDocs.forEach(h => {
+
+    leaveHistoryDocs.forEach((h) => {
       leaveHistoryMap.set(String(h.userId), h);
     });
 
-    // Is the requested month/year the current real-world month/year?
+    // ---------- CURRENT / PREVIOUS MONTH ----------
     const nowIST = moment.tz("Asia/Kolkata");
-    const isCurrentMonth =
-      requestedMonth === nowIST.month() + 1 && year === nowIST.year();
+
+    const todayKey = nowIST.format("YYYY-MM-DD");
 
     const currentMonth = nowIST.month() + 1;
     const currentYear = nowIST.year();
+
+    const isCurrentMonth =
+      requestedMonth === currentMonth &&
+      year === currentYear;
 
     const previousMonth =
       currentMonth === 1 ? 12 : currentMonth - 1;
@@ -1311,18 +1358,15 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
     const getLeaveFigures = (u) => {
       const history = leaveHistoryMap.get(String(u._id));
 
-      // ---------------- CURRENT MONTH ----------------
-      if (
-        requestedMonth === currentMonth &&
-        year === currentYear
-      ) {
+      // Current month
+      if (isCurrentMonth) {
         return {
           balance: u.leaveInfo?.balance ?? "-",
-          extraLOP: "-", // Current month's LOP isn't finalized yet
+          extraLOP: "-",
         };
       }
 
-      // ---------------- PREVIOUS MONTH ----------------
+      // Previous month
       if (
         requestedMonth === previousMonth &&
         year === previousMonthYear
@@ -1337,7 +1381,7 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
         };
       }
 
-      // ---------------- OLDER MONTHS ----------------
+      // Older months
       if (history) {
         return {
           balance: history.openingBalance,
@@ -1351,9 +1395,10 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
       };
     };
 
-    // Normalize each user's joining date to start-of-day in IST, once.
+    // ---------- JOINING DATES ----------
     const joiningDateMap = new Map();
-    users.forEach(u => {
+
+    users.forEach((u) => {
       joiningDateMap.set(
         String(u._id),
         u.joiningDate
@@ -1362,21 +1407,36 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
       );
     });
 
+    // ---------- HOLIDAY CACHE ----------
     const holidayCache = new Map();
+
     for (let d = 1; d <= totalDays; d++) {
-      const date = moment.tz({ year, month, day: d }, "Asia/Kolkata");
+      const date = moment.tz(
+        { year, month, day: d },
+        "Asia/Kolkata"
+      );
+
       holidayCache.set(
         date.format("YYYY-MM-DD"),
         await isNonWorkingDay(date.toDate())
       );
     }
 
-    const WORK_SECONDS = 8 * 3600;
+    // ---------- ATTENDANCE THRESHOLDS ----------
+    const FOUR_HOURS = 4 * 60 * 60;
+    const SIX_HOURS = 6 * 60 * 60;
+
     const result = [];
 
-    // ---------- PASS 1: build normal response ----------
+    // ==========================================
+    // PASS 1: BUILD MONTHLY ATTENDANCE
+    // ==========================================
     for (let d = 1; d <= totalDays; d++) {
-      const date = moment.tz({ year, month, day: d }, "Asia/Kolkata");
+      const date = moment.tz(
+        { year, month, day: d },
+        "Asia/Kolkata"
+      );
+
       const dateKey = date.format("YYYY-MM-DD");
       const isHoliday = holidayCache.get(dateKey);
 
@@ -1389,70 +1449,94 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
 
       for (const u of users) {
         const records = attendanceMap.get(String(u._id)) || [];
-        const record = records.find(r =>
-          moment(r.date).isSame(date, "day")
+
+        const record = records.find((r) =>
+          moment(r.date).tz("Asia/Kolkata").isSame(date, "day")
         );
 
         const { balance, extraLOP } = getLeaveFigures(u);
 
-        // ── Not joined yet — takes priority over holiday/attendance ──
+        const baseResponse = {
+          userId: u._id,
+          name: u.name,
+          role: u.role,
+          lop: extraLOP,
+          leaveBalance: balance,
+        };
+
+        // ---------- NOT JOINED ----------
         const joiningDate = joiningDateMap.get(String(u._id));
+
         if (joiningDate && date.isBefore(joiningDate, "day")) {
           row.users.push({
-            userId: u._id,
-            name: u.name,
-            role: u.role,
-            lop: extraLOP,
-            leaveBalance: balance,
+            ...baseResponse,
             punchIn: "",
             punchOut: "",
             totalHours: 0,
             status: "Not Joined",
             onTime: null,
           });
+
           continue;
         }
 
+        // ---------- HOLIDAY ----------
         if (isHoliday) {
           row.users.push({
-            userId: u._id,
-            name: u.name,
-            role: u.role,
-            lop: extraLOP,
-            leaveBalance: balance,
+            ...baseResponse,
             punchIn: "",
             punchOut: "",
             totalHours: 0,
             status: "Holiday",
             onTime: null,
           });
+
           continue;
         }
 
+        // ---------- HAS ATTENDANCE ----------
         if (record?.punchIn) {
           const punchIn = moment(record.punchIn).tz("Asia/Kolkata");
+
           const punchOut = record.punchOut
             ? moment(record.punchOut).tz("Asia/Kolkata")
-            : "";
+            : null;
 
-          const totalSec = record.totalHours || 0;
+          let totalSec = 0;
 
+          if (punchOut) {
+            // Use stored working seconds after punch-out.
+            // Fall back to punch duration only if the field is missing.
+            totalSec =
+              record.totalHours != null
+                ? Math.max(0, Number(record.totalHours) || 0)
+                : Math.max(
+                  0,
+                  Math.floor(
+                    (punchOut.valueOf() - punchIn.valueOf()) / 1000
+                  )
+                );
+          } else if (dateKey === todayKey) {
+            // Live calculation for today's active attendance.
+            totalSec = Math.max(
+              0,
+              Math.floor(nowIST.diff(punchIn, "seconds"))
+            );
+          }
+
+          // Same thresholds as getAttendanceRecord
           let status = "Absent";
-          if (totalSec > 0) {
-            const percent = (totalSec / WORK_SECONDS) * 100;
-            if (percent < 40) status = "Absent";
-            else if (percent < 81.25) status = "Half Day";
-            else status = "Present";
+
+          if (totalSec >= SIX_HOURS) {
+            status = "Present";
+          } else if (totalSec >= FOUR_HOURS) {
+            status = "Half Day";
           }
 
           const mins = punchIn.hours() * 60 + punchIn.minutes();
 
           row.users.push({
-            userId: u._id,
-            name: u.name,
-            role: u.role,
-            lop: extraLOP,
-            leaveBalance: balance,
+            ...baseResponse,
             punchIn: punchIn.toDate(),
             punchOut: punchOut ? punchOut.toDate() : "",
             totalHours: totalSec,
@@ -1460,12 +1544,9 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
             onTime: mins <= 600,
           });
         } else {
+          // ---------- NO ATTENDANCE ----------
           row.users.push({
-            userId: u._id,
-            name: u.name,
-            role: u.role,
-            lop: extraLOP,
-            leaveBalance: balance,
+            ...baseResponse,
             punchIn: "",
             punchOut: "",
             totalHours: 0,
@@ -1478,15 +1559,23 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
       result.push(row);
     }
 
-    // ---------- PASS 2: sandwich rule (NO RESPONSE CHANGE) ----------
+    // ==========================================
+    // PASS 2: SANDWICH RULE
+    // ==========================================
     for (let d = 0; d < result.length; d++) {
       if (!result[d].isHoliday) continue;
 
       let prev = d - 1;
-      while (prev >= 0 && result[prev].isHoliday) prev--;
+
+      while (prev >= 0 && result[prev].isHoliday) {
+        prev--;
+      }
 
       let next = d + 1;
-      while (next < result.length && result[next].isHoliday) next++;
+
+      while (next < result.length && result[next].isHoliday) {
+        next++;
+      }
 
       if (prev < 0 || next >= result.length) continue;
 
@@ -1502,14 +1591,14 @@ export const getMonthlyAttendanceForAdmin = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      month: month + 1,
+      month: requestedMonth,
       year,
       totalDays,
       data: result,
     });
-
   } catch (err) {
     console.error("Error in getMonthlyAttendanceForAdmin:", err);
+
     return res.status(500).json({
       success: false,
       message: "Server error while fetching monthly attendance.",
