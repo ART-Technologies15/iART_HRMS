@@ -27,6 +27,7 @@ import {
   Ban,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import LeaveSummary from "../components/LeavesPage";
 
 // helpers
 const fmtDate = (iso) => {
@@ -55,6 +56,15 @@ const LeavesPage = () => {
     updatedOn: null,
   });
 
+  const [currentMonthInfo, setCurrentMonthInfo] = useState({
+    month: new Date().getMonth() + 1,
+    year: new Date().getFullYear(),
+    leaveTaken: 0,
+    lop: 0,
+    remainingBalance: 0,
+    isProvisionPeriod: false,
+  });
+
   const [rejectModal, setRejectModal] = useState({ open: false, leave: null });
   const [confirmation, setConfirmation] = useState({
     open: false,
@@ -81,6 +91,14 @@ const LeavesPage = () => {
     })
     : "-";
 
+  const currentMonthLabel = new Date(
+    currentMonthInfo.year,
+    currentMonthInfo.month - 1
+  ).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
   // fetch
 
   const fetchLeaves = async () => {
@@ -102,6 +120,15 @@ const LeavesPage = () => {
           balance: res.leaveBalance?.balance ?? 0,
           extraLOP: res.leaveBalance?.extraLOP ?? 0,
           updatedOn: res.leaveBalance?.updatedOn ?? null,
+        });
+
+        setCurrentMonthInfo({
+          month: res.currentMonth?.month ?? new Date().getMonth() + 1,
+          year: res.currentMonth?.year ?? new Date().getFullYear(),
+          leaveTaken: res.currentMonth?.leaveTaken ?? 0,
+          lop: res.currentMonth?.lop ?? 0,
+          remainingBalance: res.currentMonth?.remainingBalance ?? 0,
+          isProvisionPeriod: res.currentMonth?.isProvisionPeriod ?? false,
         });
       }
     } catch (err) {
@@ -496,7 +523,7 @@ const LeavesPage = () => {
   }, [role]);
 
   return (
-    <div className="p-6 space-y-8">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Leave Management</h1>
@@ -558,37 +585,14 @@ const LeavesPage = () => {
       )}
 
       {role !== "admin" && (
-        <div className="flex flex-row gap-4">
-          <div className="bg-amber-100 rounded-xl shadow border p-4 w-full max-w-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">Leave Balance</p>
-                <p className="text-2xl font-semibold text-gray-800">
-                  {leaveBalance}
-                </p>
-              </div>
-              <div className="text-xs text-gray-500 text-right">
-                Last updated <br /> {lastUpdated}
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-amber-100 rounded-xl shadow border p-4 w-full max-w-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-500">LOP (Previous Month)</p>
-                <p className="text-2xl font-semibold text-gray-800">
-                  {lop}
-                </p>
-              </div>
-              <div className="text-xs text-gray-500 text-right">
-                Last updated <br /> {lastUpdated}
-              </div>
-            </div>
-          </div>
-        </div>
+        <LeaveSummary
+          currentMonthInfo={currentMonthInfo}
+          currentMonthLabel={currentMonthLabel}
+          previousBalance={leaveBalance}
+          previousLop={lop}
+          lastUpdated={lastUpdated}
+        />
       )}
-
 
       {/* Table */}
       <CustomTable
