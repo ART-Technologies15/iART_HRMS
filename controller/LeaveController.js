@@ -3,8 +3,10 @@ import Leave from "../models/Leaves.js";
 import User from "../models/Users.js";
 import moment from "moment/moment.js";
 import Attendance from "../models/Attendance.js";
+import Calendar from "../models/Calendar.js";
 import { updateLeaveBalanceOnLogin } from "../utils/leaveBalanceUtils.js";
 import MailService from "../services/mailService.js";
+import { calculateCurrentMonthLeave, } from "../helpers/leaveHelpers.js";
 
 export const ApplyLeave = async (req, res) => {
   try {
@@ -349,17 +351,23 @@ export const getMyLeaves = async (req, res) => {
     const { userId } = req.params;
     const { startDate, endDate } = req.query;
 
-    // Authorization
-    if (req.user.role !== "admin" && req.user._id.toString() !== userId) {
+    /* ---------- AUTHORIZATION ---------- */
+
+    if (
+      req.user.role !== "admin" &&
+      req.user._id.toString() !== userId
+    ) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to view these leave records.",
       });
     }
 
-    // Fetch leave balance
+    /* ---------- FETCH USER ---------- */
+
     const user = await User.findById(userId)
-      .select("leaveInfo");
+      .select("leaveInfo joiningDate")
+      .lean();
 
     if (!user) {
       return res.status(404).json({
@@ -368,9 +376,38 @@ export const getMyLeaves = async (req, res) => {
       });
     }
 
+    /* ---------- DATE FILTER VALIDATION ---------- */
+
+    if (
+      (startDate && !endDate) ||
+      (!startDate && endDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Both startDate and endDate are required.",
+      });
+    }
+
+    if (startDate && endDate) {
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+
+      if (
+        Number.isNaN(start.getTime()) ||
+        Number.isNaN(end.getTime()) ||
+        start > end
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid date range.",
+        });
+      }
+    }
+
+    /* ---------- FETCH LEAVE RECORDS ---------- */
+
     const query = { userId };
 
-    // Optional date filter
     if (startDate && endDate) {
       query["leaveDays.date"] = {
         $gte: new Date(startDate),
@@ -379,9 +416,11 @@ export const getMyLeaves = async (req, res) => {
     }
 
     const leaves = await Leave.find(query)
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    // Leave summary
+    /* ---------- LEAVE SUMMARY ---------- */
+
     const summary = {
       totalLeaves: leaves.length,
       pending: 0,
@@ -390,23 +429,38 @@ export const getMyLeaves = async (req, res) => {
       cancelled: 0,
     };
 
-    leaves.forEach((l) => {
-      if (Object.prototype.hasOwnProperty.call(summary, l.status)) {
-        summary[l.status] += 1;
+    leaves.forEach((leave) => {
+      if (
+        Object.prototype.hasOwnProperty.call(
+          summary,
+          leave.status
+        )
+      ) {
+        summary[leave.status] += 1;
       }
     });
+
+    /* ---------- CURRENT MONTH CALCULATION ---------- */
+
+    const currentMonth = await calculateCurrentMonthLeave(user);
+
+    /* ---------- RESPONSE ---------- */
 
     return res.status(200).json({
       success: true,
       message: "Leave records fetched successfully.",
+
       count: leaves.length,
 
-      // Leave balance
+      // Previous month's processed balance and LOP.
       leaveBalance: {
         balance: user.leaveInfo?.balance ?? 0,
         extraLOP: user.leaveInfo?.extraLOP ?? 0,
         updatedOn: user.leaveInfo?.updatedOn ?? null,
       },
+
+      // Dynamically calculated current month's leave details.
+      currentMonth,
 
       summary,
       leaves,
