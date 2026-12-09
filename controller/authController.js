@@ -1348,9 +1348,7 @@ export const updateUser = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: goesToPending
-        ? "Profile updated. Identity/bank changes are pending Admin or HR review."
-        : "User updated successfully",
+      message: "User updated successfully",
       user: updatedUser,
     });
   } catch (err) {

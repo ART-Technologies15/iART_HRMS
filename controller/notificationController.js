@@ -25,8 +25,6 @@ export const createNotification = async (req, res) => {
             dateTo,
             active,
         } = req.body;
-        console.log("req.bodyy=====?", req.body);
-
 
         if (!title || !body || !dateFrom || !dateTo) {
             return res.status(400).json({
