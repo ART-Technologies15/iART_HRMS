@@ -58,7 +58,7 @@ const YearCalendar = () => {
   const months = Array.from({ length: 12 }, (_, i) => i + 1);
 
   return (
-    <div className="p-4 text-slate-900 sm:p-6 dark:text-slate-100">
+    <div className="text-slate-900 dark:text-slate-100">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-xl font-semibold text-[#344B7A] sm:text-2xl dark:text-slate-100">
@@ -129,7 +129,14 @@ const YearCalendar = () => {
 
         {/* RIGHT: upcoming holidays (sticks on large screens) */}
         <aside className="xl:col-span-1 xl:sticky xl:top-6 xl:self-start">
-          <UpcomingHolidaysCard calendarData={upcomingData} standalone />
+          <UpcomingHolidaysCard
+            calendarData={calendarData}
+            standalone
+            title={year === currentYear ? "Upcoming holidays" : `Holidays in ${year}`}
+            emptyText={
+              year < currentYear ? `No upcoming holidays in ${year}` : "No upcoming holidays"
+            }
+          />
         </aside>
       </div>
 

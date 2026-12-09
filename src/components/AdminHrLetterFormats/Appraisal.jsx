@@ -7,6 +7,33 @@ import { getPhoneBook, assignLetter } from "../../api/authApi";
 import iArtLogo from "../../assets/logoiart.svg";
 import { toast } from "react-toastify";
 
+// Salary-structure percentage fields. Each one exists twice in formData:
+// `existing<key>` for the old salary and `revised<key>` for the new salary.
+const STRUCTURE_FIELDS = [
+    { key: "BasicSalaryPercentage", label: "Basic Salary (%)", placeholder: "50" },
+    { key: "HraPercentage", label: "HRA (%)", placeholder: "20" },
+    {
+        key: "ConveyanceAllowancePercentage",
+        label: "Conveyance / Other Allowance (%)",
+        placeholder: "10",
+    },
+    {
+        key: "SpecialAllowancePercentage",
+        label: "Special Allowance (%)",
+        placeholder: "20",
+    },
+    {
+        key: "OtherComponentsPercentage",
+        label: "Other Components (%)",
+        placeholder: "0",
+    },
+    {
+        key: "EmployerContributionPercentage",
+        label: "Employer Contribution (%)",
+        placeholder: "0",
+    },
+];
+
 export const Appraisal = () => {
     const letterRef = useRef(null);
 
@@ -52,7 +79,6 @@ export const Appraisal = () => {
 
     // =========================================================
     // FORM DATA
-    // Matches LetterFormat-Appraisal.pdf
     // =========================================================
 
     const [formData, setFormData] = useState({
@@ -64,6 +90,20 @@ export const Appraisal = () => {
         existingMonthlySalary: "",
         revisedMonthlySalary: "",
 
+        // Salary structure split — separate for Existing and Revised
+        existingBasicSalaryPercentage: "50",
+        existingHraPercentage: "20",
+        existingConveyanceAllowancePercentage: "10",
+        existingSpecialAllowancePercentage: "20",
+        existingOtherComponentsPercentage: "0",
+        existingEmployerContributionPercentage: "0",
+
+        revisedBasicSalaryPercentage: "50",
+        revisedHraPercentage: "20",
+        revisedConveyanceAllowancePercentage: "10",
+        revisedSpecialAllowancePercentage: "20",
+        revisedOtherComponentsPercentage: "0",
+        revisedEmployerContributionPercentage: "0",
 
         effectiveDate: "",
     });
@@ -98,7 +138,7 @@ export const Appraisal = () => {
             month: "long",
             day: "numeric",
             year: "numeric",
-        });;
+        });
     };
 
     // =========================================================
@@ -120,25 +160,59 @@ export const Appraisal = () => {
     };
 
     // =========================================================
-    // AUTO CALCULATIONS
-    // Existing/Revised Annual CTC = Monthly Gross Salary × 12
-    // Appraisal/Increment = ((Revised - Existing) / Existing) × 100
+    // SALARY STRUCTURE CALCULATIONS
+    //
+    // Same logic as the Appointment letter, run twice:
+    // once for the Existing salary, once for the Revised salary.
+    //
+    //   component   = monthly gross x percentage / 100
+    //   gross       = basic + hra + conveyance + special + other
+    //   monthly CTC = gross + employer contribution
+    //   annual CTC  = monthly CTC x 12
     // =========================================================
 
-    const existingMonthly = Number(formData.existingMonthlySalary) || 0;
-    const revisedMonthly = Number(formData.revisedMonthlySalary) || 0;
+    // `prefix` is "existing" or "revised" and picks which set of
+    // percentages is used, so each side can have its own split.
+    const buildStructure = (monthlySalary, prefix) => {
+        const monthly = Number(monthlySalary) || 0;
 
-    const existingAnnualCTC = existingMonthly > 0
-        ? existingMonthly * 12
-        : 0;
+        const amount = (key) =>
+            (monthly * (Number(formData[`${prefix}${key}`]) || 0)) / 100;
 
-    const revisedAnnualCTC = revisedMonthly > 0
-        ? revisedMonthly * 12
-        : 0;
+        const basic = amount("BasicSalaryPercentage");
+        const hra = amount("HraPercentage");
+        const conveyance = amount("ConveyanceAllowancePercentage");
+        const special = amount("SpecialAllowancePercentage");
+        const other = amount("OtherComponentsPercentage");
+        const employer = amount("EmployerContributionPercentage");
 
-    const appraisalPercentage = existingMonthly > 0
-        ? ((revisedMonthly - existingMonthly) / existingMonthly) * 100
-        : 0;
+        const gross = basic + hra + conveyance + special + other;
+        const monthlyCTC = gross + employer;
+
+        return {
+            entered: monthly > 0,
+            basic,
+            hra,
+            conveyance,
+            special,
+            other,
+            gross,
+            employer,
+            monthlyCTC,
+            annualCTC: monthlyCTC * 12,
+        };
+    };
+
+    const existing = buildStructure(formData.existingMonthlySalary, "existing");
+    const revised = buildStructure(formData.revisedMonthlySalary, "revised");
+
+    const existingAnnualCTC = existing.annualCTC;
+    const revisedAnnualCTC = revised.annualCTC;
+
+    const appraisalPercentage =
+        existingAnnualCTC > 0
+            ? ((revisedAnnualCTC - existingAnnualCTC) / existingAnnualCTC) * 100
+            : 0;
 
     // =========================================================
     // LOAD PHONEBOOK
@@ -190,19 +264,14 @@ export const Appraisal = () => {
             return;
         }
 
-        const employee = users.find(
-            (user) => user._id === userId
-        );
+        const employee = users.find((user) => user._id === userId);
 
         if (!employee) return;
 
         setFormData((prev) => ({
             ...prev,
 
-            candidateName:
-                employee.fullName ||
-                employee.name ||
-                "",
+            candidateName: employee.fullName || employee.name || "",
 
             employeeId:
                 employee.employeeId ||
@@ -212,13 +281,9 @@ export const Appraisal = () => {
                 employee._id ||
                 "",
 
-            designation:
-                employee.designation ||
-                "",
+            designation: employee.designation || "",
 
-            department:
-                employee.department ||
-                "",
+            department: employee.department || "",
         }));
 
         // IMPORTANT:
@@ -235,9 +300,7 @@ export const Appraisal = () => {
             return;
         }
 
-        const employee = users.find(
-            (user) => user._id === userId
-        );
+        const employee = users.find((user) => user._id === userId);
 
         if (!employee) return;
 
@@ -248,9 +311,7 @@ export const Appraisal = () => {
             ...prev,
 
             candidateName:
-                employee.fullName ||
-                employee.name ||
-                prev.candidateName,
+                employee.fullName || employee.name || prev.candidateName,
 
             employeeId:
                 employee.employeeId ||
@@ -260,13 +321,9 @@ export const Appraisal = () => {
                 employee._id ||
                 prev.employeeId,
 
-            designation:
-                employee.designation ||
-                prev.designation,
+            designation: employee.designation || prev.designation,
 
-            department:
-                employee.department ||
-                prev.department,
+            department: employee.department || prev.department,
         }));
 
         // Keep the form Employee Name dropdown synchronized visually.
@@ -278,8 +335,7 @@ export const Appraisal = () => {
     // =========================================================
 
     const getFileName = (extension) => {
-        const candidate =
-            formData.candidateName?.trim() || "Candidate";
+        const candidate = formData.candidateName?.trim() || "Candidate";
 
         const safeName = candidate
             .replace(/[^a-zA-Z0-9 ]/g, "")
@@ -354,10 +410,9 @@ export const Appraisal = () => {
                 </html>
             `;
 
-            const blob = new Blob(
-                ["\ufeff", documentHTML],
-                { type: "application/msword" }
-            );
+            const blob = new Blob(["\ufeff", documentHTML], {
+                type: "application/msword",
+            });
 
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement("a");
@@ -402,6 +457,11 @@ export const Appraisal = () => {
     //
     // Creates separate A4 DOM pages before html2canvas capture.
     // This prevents text from being cut at page boundaries.
+    //
+    // NOTE: every block that must stay together (for example the
+    // compensation table with its intro line) is a single direct
+    // child of the letter container, so the pagination below
+    // moves it to the next page as one piece.
     // =========================================================
 
     const generatePdfBlob = async () => {
@@ -415,7 +475,6 @@ export const Appraisal = () => {
         const PAGE_WIDTH_PX = 794;
         const PAGE_HEIGHT_PX = 1123;
 
-        // Slightly tighter padding so content + signature fit on one page
         const PAGE_PADDING_TOP = 48;
         const PAGE_PADDING_RIGHT = 56;
         const PAGE_PADDING_BOTTOM = 44;
@@ -430,8 +489,7 @@ export const Appraisal = () => {
         // Measure the real content height of the preview
         const contentHeight = source.scrollHeight;
 
-        // If everything fits on one A4 page → capture as a single page
-        // This is the normal case for Appraisal letters.
+        // If everything fits on one A4 page -> capture as a single page
         if (contentHeight <= PAGE_HEIGHT_PX + 20) {
             const canvas = await html2canvas(source, {
                 scale: 2.2,
@@ -451,12 +509,9 @@ export const Appraisal = () => {
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = pdf.internal.pageSize.getHeight();
 
-            // Fit the captured image into one A4 page
             const imgWidth = pdfWidth;
             const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-            // If the image is slightly taller than A4 we scale it down a tiny bit
-            // so it never creates a second page.
             if (imgHeight <= pdfHeight) {
                 pdf.addImage(imgData, "JPEG", 0, 0, imgWidth, imgHeight, undefined, "FAST");
             } else {
@@ -476,7 +531,7 @@ export const Appraisal = () => {
             return pdf.output("blob");
         }
 
-        // ---------- Fallback: multi-page only when content is truly long ----------
+        // ---------- Multi-page: used when the content is longer than one page ----------
         const renderHost = document.createElement("div");
         Object.assign(renderHost.style, {
             position: "fixed",
@@ -575,10 +630,10 @@ export const Appraisal = () => {
             renderHost.remove();
         }
     };
+
     // =========================================================
     // PDF DOWNLOAD + ASSIGN
     //
-    // Same behavior as Appointment:
     // 1. Generate PDF
     // 2. Download PDF
     // 3. If employee selected, assign the same PDF
@@ -594,11 +649,9 @@ export const Appraisal = () => {
             const pdfBlob = await generatePdfBlob();
             const fileName = getFileName("pdf");
 
-            const pdfFile = new File(
-                [pdfBlob],
-                fileName,
-                { type: "application/pdf" }
-            );
+            const pdfFile = new File([pdfBlob], fileName, {
+                type: "application/pdf",
+            });
 
             // Download first.
             const url = URL.createObjectURL(pdfBlob);
@@ -617,24 +670,11 @@ export const Appraisal = () => {
             if (selectedUser?._id) {
                 const assignFormData = new FormData();
 
-                assignFormData.append(
-                    "userId",
-                    selectedUser._id
-                );
+                assignFormData.append("userId", selectedUser._id);
+                assignFormData.append("type", "appraisal");
+                assignFormData.append("file", pdfFile);
 
-                assignFormData.append(
-                    "type",
-                    "appraisal"
-                );
-
-                assignFormData.append(
-                    "file",
-                    pdfFile
-                );
-
-                const response = await assignLetter(
-                    assignFormData
-                );
+                const response = await assignLetter(assignFormData);
 
                 if (!response?.success) {
                     console.error(
@@ -650,17 +690,12 @@ export const Appraisal = () => {
                     return;
                 }
 
-                console.log(
-                    "Appraisal letter assigned successfully."
-                );
+                console.log("Appraisal letter assigned successfully.");
             }
         } catch (error) {
             console.error("PDF generation error:", error);
 
-            toast.error(
-                error?.message ||
-                "Failed to generate appraisal PDF."
-            );
+            toast.error(error?.message || "Failed to generate appraisal PDF.");
         } finally {
             setPdfLoading(false);
         }
@@ -692,19 +727,7 @@ export const Appraisal = () => {
                             onFocus={loadPhoneBookUsers}
                             onClick={loadPhoneBookUsers}
                             onChange={handleUserSelect}
-                            className="
-                                w-full
-                                border
-                                border-gray-300
-                                rounded-lg
-                                px-3
-                                py-2.5
-                                text-sm
-                                bg-white
-                                focus:outline-none
-                                focus:ring-2
-                                focus:ring-blue-500
-                            "
+                            className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                         >
                             <option value="">
                                 {usersLoading
@@ -713,21 +736,10 @@ export const Appraisal = () => {
                             </option>
 
                             {users.map((user) => (
-                                <option
-                                    key={user._id}
-                                    value={user._id}
-                                >
-                                    {user.fullName ||
-                                        user.name ||
-                                        "Unknown"}
-
-                                    {user.designation
-                                        ? ` - ${user.designation}`
-                                        : ""}
-
-                                    {user.email
-                                        ? ` (${user.email})`
-                                        : ""}
+                                <option key={user._id} value={user._id}>
+                                    {user.fullName || user.name || "Unknown"}
+                                    {user.designation ? ` - ${user.designation}` : ""}
+                                    {user.email ? ` (${user.email})` : ""}
                                 </option>
                             ))}
                         </select>
@@ -765,23 +777,7 @@ export const Appraisal = () => {
                                 type="file"
                                 accept="image/*"
                                 onChange={handleSignatureUpload}
-                                className="
-                                    block
-                                    w-full
-                                    text-xs
-                                    text-gray-600
-                                    file:mr-3
-                                    file:rounded-lg
-                                    file:border
-                                    file:border-gray-300
-                                    file:bg-white
-                                    file:px-3
-                                    file:py-2
-                                    file:text-xs
-                                    file:font-medium
-                                    file:text-gray-700
-                                    hover:file:bg-gray-50
-                                "
+                                className="block w-full text-xs text-gray-600 file:mr-3 file:rounded-lg file:border file:border-gray-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-50"
                             />
                         )}
 
@@ -793,36 +789,17 @@ export const Appraisal = () => {
                     {/* DOWNLOAD BUTTONS */}
 
                     <div className="flex gap-2">
-
                         <button
                             type="button"
                             onClick={handleDocPrint}
                             disabled={docLoading}
-                            className="
-                                inline-flex
-                                items-center
-                                justify-center
-                                gap-2
-                                rounded-lg
-                                bg-gray-800
-                                px-4
-                                py-2.5
-                                text-sm
-                                font-medium
-                                text-white
-                                hover:bg-gray-900
-                                disabled:opacity-60
-                            "
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-900 disabled:opacity-60"
                         >
                             {docLoading ? (
-                                <Loader2
-                                    size={17}
-                                    className="animate-spin"
-                                />
+                                <Loader2 size={17} className="animate-spin" />
                             ) : (
                                 <FileText size={17} />
                             )}
-
                             Doc Print
                         </button>
 
@@ -830,52 +807,23 @@ export const Appraisal = () => {
                             type="button"
                             onClick={handlePdfPrint}
                             disabled={pdfLoading}
-                            className="
-                                inline-flex
-                                items-center
-                                justify-center
-                                gap-2
-                                rounded-lg
-                                bg-blue-600
-                                px-4
-                                py-2.5
-                                text-sm
-                                font-medium
-                                text-white
-                                hover:bg-blue-700
-                                disabled:opacity-60
-                            "
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
                         >
                             {pdfLoading ? (
-                                <Loader2
-                                    size={17}
-                                    className="animate-spin"
-                                />
+                                <Loader2 size={17} className="animate-spin" />
                             ) : (
                                 <Download size={17} />
                             )}
-
                             PDF Print
                         </button>
                     </div>
                 </div>
 
                 {selectedUser && (
-                    <div className="
-                        mt-3
-                        rounded-lg
-                        bg-blue-50
-                        border
-                        border-blue-100
-                        px-3
-                        py-2
-                        text-sm
-                        text-blue-800
-                    ">
+                    <div className="mt-3 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2 text-sm text-blue-800">
                         Appraisal letter will be assigned to{" "}
                         <span className="font-semibold">
-                            {selectedUser.fullName ||
-                                selectedUser.name}
+                            {selectedUser.fullName || selectedUser.name}
                         </span>{" "}
                         when PDF Print is clicked.
                     </div>
@@ -886,53 +834,19 @@ export const Appraisal = () => {
                 FORM + PREVIEW
             ===================================================== */}
 
-            <div
-                className="
-                    flex-1
-                    min-h-0
-                    grid
-                    grid-cols-1
-                    xl:grid-cols-2
-                    gap-4
-                    overflow-hidden
-                "
-            >
+            <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-2 gap-4 overflow-y-auto xl:overflow-hidden">
 
                 {/* =================================================
                     LEFT SIDE - FORM
                 ================================================= */}
 
-                <div
-                    className="
-                        min-h-0
-                        overflow-y-auto
-                        overflow-x-hidden
-                        pr-1
-                    "
-                >
-                    <div className="
-                        bg-white
-                        border
-                        border-gray-200
-                        rounded-xl
-                        p-4
-                        mb-4
-                    ">
-                        <h2 className="
-                            text-base
-                            font-semibold
-                            text-gray-800
-                            mb-4
-                        ">
+                <div className="xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1">
+                    <div className="bg-white border border-gray-200 rounded-xl p-4 mb-4">
+                        <h2 className="text-base font-semibold text-gray-800 mb-4">
                             Appraisal Letter Details
                         </h2>
 
-                        <div className="
-                            grid
-                            grid-cols-1
-                            md:grid-cols-2
-                            gap-4
-                        ">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -944,19 +858,7 @@ export const Appraisal = () => {
                                     onFocus={loadPhoneBookUsers}
                                     onClick={loadPhoneBookUsers}
                                     onChange={handleEmployeeNameSelect}
-                                    className="
-            w-full
-            rounded-lg
-            border
-            border-gray-300
-            px-3
-            py-2
-            text-sm
-            bg-white
-            focus:outline-none
-            focus:ring-2
-            focus:ring-blue-500
-        "
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 >
                                     <option value="">
                                         {usersLoading
@@ -965,25 +867,15 @@ export const Appraisal = () => {
                                     </option>
 
                                     {users.map((user) => (
-                                        <option
-                                            key={user._id}
-                                            value={user._id}
-                                        >
-                                            {user.fullName ||
-                                                user.name ||
-                                                "Unknown"}
-
-                                            {user.designation
-                                                ? ` - ${user.designation}`
-                                                : ""}
-
-                                            {user.email
-                                                ? ` (${user.email})`
-                                                : ""}
+                                        <option key={user._id} value={user._id}>
+                                            {user.fullName || user.name || "Unknown"}
+                                            {user.designation ? ` - ${user.designation}` : ""}
+                                            {user.email ? ` (${user.email})` : ""}
                                         </option>
                                     ))}
                                 </select>
                             </div>
+
                             <Input
                                 label="Employee ID"
                                 name="employeeId"
@@ -1048,7 +940,7 @@ export const Appraisal = () => {
                                 label="Appraisal / Increment (%)"
                                 name="appraisalPercentage"
                                 type="number"
-                                value={existingMonthly > 0 ? appraisalPercentage.toFixed(2) : ""}
+                                value={existingAnnualCTC > 0 ? appraisalPercentage.toFixed(2) : ""}
                                 readOnly
                                 placeholder="Auto calculated"
                             />
@@ -1061,6 +953,52 @@ export const Appraisal = () => {
                                 onChange={handleChange}
                             />
                         </div>
+
+                        {[
+                            ["existing", "Existing Salary Structure"],
+                            ["revised", "Revised Salary Structure"],
+                        ].map(([prefix, title]) => (
+                            <div key={prefix}>
+                                <div className="mt-6 mb-3 flex items-center justify-between gap-3">
+                                    <h3 className="text-sm font-semibold text-gray-800">
+                                        {title}
+                                    </h3>
+
+                                    {prefix === "revised" && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setFormData((prev) => {
+                                                    const next = { ...prev };
+                                                    STRUCTURE_FIELDS.forEach((f) => {
+                                                        next[`revised${f.key}`] =
+                                                            prev[`existing${f.key}`];
+                                                    });
+                                                    return next;
+                                                })
+                                            }
+                                            className="rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                                        >
+                                            Copy from Existing
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {STRUCTURE_FIELDS.map((field) => (
+                                        <Input
+                                            key={`${prefix}${field.key}`}
+                                            label={field.label}
+                                            type="number"
+                                            name={`${prefix}${field.key}`}
+                                            value={formData[`${prefix}${field.key}`]}
+                                            onChange={handleChange}
+                                            placeholder={field.placeholder}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
 
@@ -1068,13 +1006,7 @@ export const Appraisal = () => {
                     RIGHT SIDE - PREVIEW
                 ================================================= */}
 
-                <div
-                    className="
-                        min-h-0
-                        overflow-y-auto
-                        overflow-x-auto
-                    "
-                >
+                <div className="overflow-x-auto xl:min-h-0 xl:overflow-y-auto">
                     <div
                         ref={letterRef}
                         data-theme="light"
@@ -1084,26 +1016,20 @@ export const Appraisal = () => {
                             margin: "0 auto",
                             padding: "62px 70px 58px",
                             boxSizing: "border-box",
-                            fontFamily:
-                                "Arial, Helvetica, sans-serif",
+                            fontFamily: "Arial, Helvetica, sans-serif",
                             fontSize: "12.5px",
                             lineHeight: "1.4",
                             backgroundColor: "#ffffff",
                             color: "#111111",
-                            boxShadow:
-                                "0 1px 2px rgba(0, 0, 0, 0.06)",
+                            boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
                         }}
                     >
 
                         {/* =================================================
-                            HEADER — same company letterhead as reference
+                            HEADER — company letterhead
                         ================================================= */}
 
-                        <div
-                            style={{
-                                marginBottom: "18px",
-                            }}
-                        >
+                        <div style={{ marginBottom: "18px" }}>
                             <img
                                 src={iArtLogo}
                                 alt="iART Technologies"
@@ -1125,23 +1051,11 @@ export const Appraisal = () => {
                                 IART TECHNOLOGIES PRIVATE LIMITED
                             </h1>
 
-                            <p
-                                style={{
-                                    fontSize: "13px",
-                                    fontWeight: "700",
-                                    margin: "3px 0",
-                                }}
-                            >
+                            <p style={{ fontSize: "13px", fontWeight: "700", margin: "3px 0" }}>
                                 SCO 13, Second Floor, Model Town Market, Sector 126, Mohali, Punjab
                             </p>
 
-                            <p
-                                style={{
-                                    fontSize: "13px",
-                                    fontWeight: "700",
-                                    margin: "3px 0",
-                                }}
-                            >
+                            <p style={{ fontSize: "13px", fontWeight: "700", margin: "3px 0" }}>
                                 Email: contact@iarttechnologies.com
                             </p>
                         </div>
@@ -1170,50 +1084,29 @@ export const Appraisal = () => {
 
                         {/* TO */}
 
-                        <div
-                            style={{
-                                marginBottom: "16px",
-                            }}
-                        >
-                            <p style={{ margin: "0 0 3px" }}>
-                                To:
-                            </p>
+                        <div style={{ marginBottom: "16px" }}>
+                            <p style={{ margin: "0 0 3px" }}>To:</p>
 
-                            <p
-                                style={{
-                                    margin: "0 0 3px",
-                                    fontWeight: "700",
-                                }}
-                            >
-                                {formData.candidateName ||
-                                    "[Employee Name]"}
+                            <p style={{ margin: "0 0 3px", fontWeight: "700" }}>
+                                {formData.candidateName || "[Employee Name]"}
                             </p>
 
                             <p style={{ margin: "0 0 3px" }}>
-                                {formData.designation ||
-                                    "[Designation]"}
+                                {formData.designation || "[Designation]"}
                             </p>
 
                             <p style={{ margin: "0 0 3px" }}>
-                                {formData.department ||
-                                    "[Department]"}
+                                {formData.department || "[Department]"}
                             </p>
 
                             <p style={{ margin: "0" }}>
-                                Employee ID:{" "}
-                                {formData.employeeId ||
-                                    "[Employee ID]"}
+                                Employee ID: {formData.employeeId || "[Employee ID]"}
                             </p>
                         </div>
 
                         {/* SUBJECT */}
 
-                        <p
-                            style={{
-                                margin: "0 0 14px",
-                                fontWeight: "700",
-                            }}
-                        >
+                        <p style={{ margin: "0 0 14px", fontWeight: "700" }}>
                             Subject: Performance Appraisal and Salary Revision
                         </p>
 
@@ -1222,8 +1115,7 @@ export const Appraisal = () => {
                         <p style={{ margin: "0 0 24px" }}>
                             Dear{" "}
                             <strong>
-                                {formData.candidateName ||
-                                    "[Employee Name]"}
+                                {formData.candidateName || "[Employee Name]"}
                             </strong>
                             ,
                         </p>
@@ -1237,9 +1129,7 @@ export const Appraisal = () => {
                             satisfactory.
                         </p>
 
-                        <p style={{
-                            margin: "20px 0px",
-                        }}>
+                        <p style={{ margin: "20px 0px" }}>
                             We appreciate your dedication, commitment, and valuable contribution
                             to the organization. Your efforts and professional approach have been
                             instrumental in supporting the team and achieving organizational
@@ -1257,113 +1147,144 @@ export const Appraisal = () => {
                             .
                         </p>
 
-                        <p
-                            style={{
-                                margin: "20px 0px",
-
-                            }}
-                        >
-                            Your revised compensation details are as follows:
-                        </p>
-
                         {/* =================================================
-                            COMPENSATION TABLE
+                            SALARY STRUCTURE (Existing vs Revised)
+                            Intro line + table + note are ONE block so they
+                            never get split across PDF pages.
                         ================================================= */}
 
-                        <div
-                            style={{
-                                marginTop: "0",
-                            }}
-                        >
+                        <div>
+                            <p style={{ margin: "20px 0px 12px" }}>
+                                Your revised compensation details are as follows:
+                            </p>
+
                             <table
                                 style={{
                                     width: "100%",
                                     borderCollapse: "collapse",
-                                    marginTop: "0",
-                                    marginBottom: "18px",
+                                    marginBottom: "8px",
                                     fontSize: "13px",
                                 }}
                             >
                                 <thead>
                                     <tr>
-                                        <th style={tableHeaderStyle}>
-                                            Particulars
+                                        <th style={tableHeaderStyle}>Particulars</th>
+                                        <th style={{ ...tableHeaderStyle, textAlign: "right" }}>
+                                            Existing (₹)
                                         </th>
-                                        <th style={tableHeaderStyle}>
-                                            Existing
-                                        </th>
-                                        <th style={tableHeaderStyle}>
-                                            Revised
+                                        <th style={{ ...tableHeaderStyle, textAlign: "right" }}>
+                                            Revised (₹)
                                         </th>
                                     </tr>
                                 </thead>
 
                                 <tbody>
-                                    <tr>
-                                        <td style={tableCellStyle}>
-                                            Monthly Gross Salary
-                                        </td>
-                                        <td style={tableCellStyle}>
-                                            ₹
-                                            {formData.existingMonthlySalary
-                                                ? formatCurrency(
-                                                    formData.existingMonthlySalary
-                                                )
-                                                : "[Amount]"}
-                                        </td>
-                                        <td style={tableCellStyle}>
-                                            ₹
-                                            {formData.revisedMonthlySalary
-                                                ? formatCurrency(
-                                                    formData.revisedMonthlySalary
-                                                )
-                                                : "[Amount]"}
-                                        </td>
-                                    </tr>
+                                    <CompareRow
+                                        label="Basic Salary"
+                                        existingValue={existing.basic}
+                                        revisedValue={revised.basic}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
 
-                                    <tr>
-                                        <td style={tableCellStyle}>
-                                            Annual CTC
-                                        </td>
-                                        <td style={tableCellStyle}>
-                                            ₹
-                                            {existingAnnualCTC
-                                                ? formatCurrency(existingAnnualCTC)
-                                                : "[Amount]"}
-                                        </td>
-                                        <td style={tableCellStyle}>
-                                            ₹
-                                            {revisedAnnualCTC
-                                                ? formatCurrency(revisedAnnualCTC)
-                                                : "[Amount]"}
-                                        </td>
-                                    </tr>
+                                    <CompareRow
+                                        label="House Rent Allowance (HRA)"
+                                        existingValue={existing.hra}
+                                        revisedValue={revised.hra}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
+
+                                    <CompareRow
+                                        label="Conveyance / Other Allowance"
+                                        existingValue={existing.conveyance}
+                                        revisedValue={revised.conveyance}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
+
+                                    <CompareRow
+                                        label="Special Allowance"
+                                        existingValue={existing.special}
+                                        revisedValue={revised.special}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
+
+                                    <CompareRow
+                                        label="Other Components"
+                                        existingValue={existing.other}
+                                        revisedValue={revised.other}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
+
+                                    <CompareRow
+                                        label="Gross Salary"
+                                        existingValue={existing.gross}
+                                        revisedValue={revised.gross}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                        bold
+                                    />
+
+                                    <CompareRow
+                                        label="Employer Contributions"
+                                        existingValue={existing.employer}
+                                        revisedValue={revised.employer}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                    />
+
+                                    <CompareRow
+                                        label="Annual CTC"
+                                        existingValue={existing.annualCTC}
+                                        revisedValue={revised.annualCTC}
+                                        existingEntered={existing.entered}
+                                        revisedEntered={revised.entered}
+                                        formatCurrency={formatCurrency}
+                                        bold
+                                    />
                                 </tbody>
                             </table>
 
+                            <p style={{ fontSize: "11px", margin: "0 0 18px" }}>
+                                <strong>Note:</strong> Salary components are shown on a monthly
+                                basis. Annual CTC is the yearly total. Salary components and
+                                statutory contributions are subject to applicable laws and the
+                                Company's payroll policies.
+                            </p>
+                        </div>
+
+                        {/* INCREMENT SUMMARY */}
+
+                        <div>
                             <p>
-                                <strong>
-                                    Appraisal/Increment:
-                                </strong>{" "}
-                                {existingMonthly > 0
+                                <strong>Appraisal/Increment:</strong>{" "}
+                                {existingAnnualCTC > 0
                                     ? appraisalPercentage.toFixed(2)
                                     : "[Percentage]"}
                                 %
                             </p>
 
-                            <p style={{
-                                marginBottom: "20px",
-                            }} >
-                                <strong>
-                                    Effective From:
-                                </strong>{" "}
+                            <p style={{ marginBottom: "20px" }}>
+                                <strong>Effective From:</strong>{" "}
                                 {formData.effectiveDate
-                                    ? formatDate(
-                                        formData.effectiveDate
-                                    )
+                                    ? formatDate(formData.effectiveDate)
                                     : "[Date]"}
                             </p>
+                        </div>
 
+                        {/* CLOSING + SIGNATURE (kept together) */}
+
+                        <div>
                             <p>
                                 We look forward to your continued commitment, professional growth,
                                 and valuable contribution to the organization. We are confident
@@ -1376,19 +1297,11 @@ export const Appraisal = () => {
                                 success in your career with IART Technologies Private Limited.
                             </p>
 
-                            <p style={{ marginBottom: "8px" }}>
-                                Warm regards,
-                            </p>
+                            <p style={{ marginBottom: "8px" }}>Warm regards,</p>
 
-                            <p
-                                style={{
-                                    fontWeight: "700",
-                                    marginBottom: "8px",
-                                }}
-                            >
+                            <p style={{ fontWeight: "700", marginBottom: "8px" }}>
                                 For IART Technologies Private Limited
                             </p>
-
 
                             {signature && (
                                 <img
@@ -1405,67 +1318,14 @@ export const Appraisal = () => {
                                     }}
                                 />
                             )}
-                            <p
-                                style={{
-                                    fontWeight: "700",
-                                    margin: "10px 0",
-                                }}
-                            >
+
+                            <p style={{ fontWeight: "700", margin: "10px 0" }}>
                                 Authorized Signatory
                             </p>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
-    );
-};
-
-// =============================================================
-// INPUT COMPONENT
-// =============================================================
-
-const Input = ({
-    label,
-    name,
-    value,
-    onChange,
-    type = "text",
-    placeholder = "",
-}) => {
-    return (
-        <div>
-            <label
-                className="
-                    block
-                    text-sm
-                    font-medium
-                    text-gray-700
-                    mb-1
-                "
-            >
-                {label}
-            </label>
-
-            <input
-                type={type}
-                name={name}
-                value={value}
-                onChange={onChange}
-                placeholder={placeholder}
-                className="
-                    w-full
-                    rounded-lg
-                    border
-                    border-gray-300
-                    px-3
-                    py-2
-                    text-sm
-                    focus:outline-none
-                    focus:ring-2
-                    focus:ring-blue-500
-                "
-            />
         </div>
     );
 };
@@ -1485,4 +1345,79 @@ const tableCellStyle = {
     border: "1px solid #222",
     padding: "8px",
     textAlign: "left",
+};
+
+// =============================================================
+// SALARY ROW (Existing vs Revised)
+// Shows "[Amount]" until the matching monthly salary is entered.
+// =============================================================
+
+const CompareRow = ({
+    label,
+    existingValue,
+    revisedValue,
+    existingEntered,
+    revisedEntered,
+    formatCurrency,
+    bold = false,
+}) => {
+    const cell = {
+        ...tableCellStyle,
+        textAlign: "right",
+        fontWeight: bold ? "700" : "400",
+    };
+
+    return (
+        <tr>
+            <td
+                style={{
+                    ...tableCellStyle,
+                    fontWeight: bold ? "700" : "400",
+                }}
+            >
+                {label}
+            </td>
+
+            <td style={cell}>
+                {existingEntered ? `₹${formatCurrency(existingValue)}` : "[Amount]"}
+            </td>
+
+            <td style={cell}>
+                {revisedEntered ? `₹${formatCurrency(revisedValue)}` : "[Amount]"}
+            </td>
+        </tr>
+    );
+};
+
+// =============================================================
+// INPUT COMPONENT
+// =============================================================
+
+const Input = ({
+    label,
+    name,
+    value,
+    onChange,
+    type = "text",
+    placeholder = "",
+    readOnly = false,
+}) => {
+    return (
+        <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+                {label}
+            </label>
+
+            <input
+                type={type}
+                name={name}
+                value={value}
+                onChange={onChange}
+                placeholder={placeholder}
+                readOnly={readOnly}
+                className={`w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${readOnly ? "cursor-not-allowed bg-gray-50 text-gray-600" : ""
+                    }`}
+            />
+        </div>
+    );
 };

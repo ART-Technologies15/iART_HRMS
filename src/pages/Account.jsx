@@ -643,8 +643,8 @@ const Account = () => {
   const isAadhaarLocked = user?.isAadhaarVerified;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
+    <div className="bg-gray-50">
+      <div className="max-w-9xl mx-auto">
 
         {/* ── Profile hero card ── */}
         <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 lg:p-6">

@@ -10,7 +10,10 @@ export const AdminHrLetters = () => {
     const [letterType, setLetterType] = useState("appointment");
 
     return (
-        <div className="h-full flex flex-col p-2 gap-4 bg-[#F3F8FB] max-w-full overflow-hidden">
+        // Fixed to the visible area (viewport - header 4rem - content padding 2.5rem),
+        // so the page itself never scrolls. The form (left) and the letter preview
+        // (right) each scroll on their own inside the letter component.
+        <div className="flex h-[calc(100vh-6.5rem)] min-h-[560px] max-w-full flex-col gap-4 overflow-hidden bg-[#F3F8FB]">
             {/* -------------------------------- Header + Filters ------------------------------- */}
             <div className="flex justify-between items-center shrink-0">
                 <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">Create Letters</h1>
@@ -30,13 +33,15 @@ export const AdminHrLetters = () => {
             </div>
 
             {/* -------------------------------- Letter Formats ------------------------------- */}
-            <div className="flex-1 overflow-auto">
-                {letterType === "appointment" && <div> <Appointment /> </div>}
-                {letterType === "offer" && <div> <Offer /> </div>}
-                {/* {letterType === "termination" && <div> <Termination /> </div>} */}
-                {letterType === "appraisal" && <div> <Appraisal /> </div>}
-                {letterType === "experience" && <div> <Experience /> </div>}
-                {letterType === "relieving" && <div> <Relieving /> </div>}
+            {/* Each wrapper is h-full so the letter component gets a real height to split
+                between its two scrolling panes. */}
+            <div className="min-h-0 flex-1 overflow-auto">
+                {letterType === "appointment" && <div className="h-full"> <Appointment /> </div>}
+                {letterType === "offer" && <div className="h-full"> <Offer /> </div>}
+                {/* {letterType === "termination" && <div className="h-full"> <Termination /> </div>} */}
+                {letterType === "appraisal" && <div className="h-full"> <Appraisal /> </div>}
+                {letterType === "experience" && <div className="h-full"> <Experience /> </div>}
+                {letterType === "relieving" && <div className="h-full"> <Relieving /> </div>}
             </div>
         </div>
     )

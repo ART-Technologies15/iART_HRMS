@@ -58,7 +58,10 @@ const Layout = () => {
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
         />
-        <div className="flex-1 overflow-y-auto bg-[#F3F8FB] p-5 dark:bg-slate-950">
+        <div
+          id="app-scroll-container"
+          className="flex-1 overflow-y-auto bg-[#F3F8FB] p-5 dark:bg-slate-950"
+        >
           <Outlet />
         </div>
       </div>

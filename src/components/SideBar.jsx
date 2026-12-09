@@ -25,7 +25,7 @@ import {
   Building2,
   MessageSquare,
   GraduationCap,
-  FileCheck2,
+  ListTodo,
   Calendar,
   FolderKanban,
 } from "lucide-react";
@@ -532,6 +532,20 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
                 <>
                   <FolderKanban className={iconClasses({ isActive })} />
                   <span>Projects</span>
+                </>
+              )}
+            </NavLink>
+
+            {/* To-do List */}
+            <NavLink
+              to="/todo"
+              onClick={() => setSidebarOpen(false)}
+              className={linkClasses}
+            >
+              {({ isActive }) => (
+                <>
+                  <ListTodo className={iconClasses({ isActive })} />
+                  <span>To-do List</span>
                 </>
               )}
             </NavLink>

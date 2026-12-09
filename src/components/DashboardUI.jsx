@@ -47,6 +47,7 @@ const avatarClassFor = (id = "") => {
 /* ───────────────────────── Panel ───────────────────────── */
 
 export const Panel = ({
+    id,
     title,
     subtitle,
     count,
@@ -56,6 +57,7 @@ export const Panel = ({
     bodyClassName = "p-5",
 }) => (
     <section
+        id={id}
         className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}
     >
         <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
@@ -199,14 +201,14 @@ export const AnnouncementItem = ({ notification }) => {
 
     return (
         <li
-            className="rounded-xl border border-slate-100 bg-slate-50/60 p-4"
+            className="rounded-xl border border-slate-100 p-4"
             style={{ borderLeft: `4px solid ${accent}` }}
         >
             <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <h3 className="text-sm font-semibold text-slate-800">
                     {notification.title}
                 </h3>
-                <span className="shrink-0 text-[11px] text-slate-400">
+                <span className="shrink-0 text-[11px]">
                     {formatShortDate(notification.dateFrom)} –{" "}
                     {formatShortDate(notification.dateTo)}
                 </span>

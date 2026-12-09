@@ -222,7 +222,7 @@ const AdminMonthlyAttendance = () => {
       also what stops the page itself from having a scrollbar — only
       the table scrolls now.
     */
-    <div className="h-full flex flex-col p-2 gap-4 bg-[#F3F8FB] max-w-full overflow-hidden">
+    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-6 bg-[#F3F8FB]">
       {/* -------------------------------- Header + Filters ------------------------------- */}
       <div className="flex justify-between items-center shrink-0">
         <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">

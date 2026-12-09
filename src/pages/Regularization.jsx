@@ -292,7 +292,7 @@ const Regularization = () => {
     ];
 
     return (
-        <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen max-w-full overflow-x-hidden">
+        <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-6 bg-[#F3F8FB]">
             <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
                 Regularization Requests
             </h1>

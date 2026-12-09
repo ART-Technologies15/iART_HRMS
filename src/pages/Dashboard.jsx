@@ -148,6 +148,12 @@ const Dashboard = () => {
   useEffect(() => {
     loadStats();
   }, [loadStats, refresh]);
+  
+  useEffect(() => {
+    window.addEventListener("announcements:refresh", loadNotifications);
+    return () =>
+      window.removeEventListener("announcements:refresh", loadNotifications);
+  }, [loadNotifications]);
 
   const hasCompletedKYC = () =>
     user?.pan &&
@@ -253,6 +259,7 @@ const Dashboard = () => {
         {/* ── Row 3: Announcements + Birthdays ── */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Panel
+            id="announcements"
             title="Announcements"
             subtitle="Company updates and important notices"
             count={notifications.length}

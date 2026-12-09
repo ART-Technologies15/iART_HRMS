@@ -616,7 +616,7 @@ ${clone.outerHTML}
     };
 
     return (
-        <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen max-w-full overflow-x-hidden">
+        <div className="space-y-6 bg-[#F3F8FB] max-w-full overflow-x-hidden">
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">Client Invoice</h1>
                 <div className="flex gap-3">

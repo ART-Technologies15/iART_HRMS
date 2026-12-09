@@ -105,7 +105,7 @@ const AdminAttendance = () => {
   ];
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen">
+    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-6 bg-[#F3F8FB]">
       <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
         Attendance - Admin View
       </h1>
@@ -199,7 +199,8 @@ const AdminAttendance = () => {
       )}
 
       {/* ─────── Table ─────── */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
+
         <CustomTable
           columns={columns}
           data={filteredData}

@@ -135,7 +135,7 @@ const PhoneBookPage = () => {
 
   return (
     <div className="min-h-screen bg-[#F3F8FB]">
-      <div className="max-w-8xl mx-auto p-2 space-y-2">
+      <div className="max-w-8xl mx-auto space-y-2">
         {/* ── Header ─────────────────────────────────────────────── */}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

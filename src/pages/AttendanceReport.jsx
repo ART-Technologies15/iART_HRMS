@@ -182,7 +182,7 @@ const AttendanceReport = () => {
   );
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen">
+    <div className="space-y-6 bg-[#F3F8FB]">
       {/* ===== Page Title ===== */}
       <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
         Attendance Report

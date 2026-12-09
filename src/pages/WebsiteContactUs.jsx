@@ -245,7 +245,7 @@ export const WebsiteContactUs = () => {
     );
 
     return (
-        <div className="min-h-screen max-w-full overflow-x-hidden bg-[#F3F8FB] p-4 space-y-6 sm:p-6">
+        <div className="max-w-full overflow-x-hidden bg-[#F3F8FB] space-y-6">
 
             {/* Header */}
             <div className="flex items-center justify-between">

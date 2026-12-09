@@ -467,7 +467,7 @@ const AdminUsersPage = () => {
   const tableData = users.map((u) => ({ ...u, actions: "" }));
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen max-w-full overflow-x-hidden">
+    <div className="space-y-6 bg-[#F3F8FB] min-h-screen max-w-full overflow-x-hidden">
       <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">Users</h1>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

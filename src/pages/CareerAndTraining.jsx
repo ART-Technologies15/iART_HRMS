@@ -633,7 +633,7 @@ export const CareerAndTraining = () => {
     );
 
     return (
-        <div className="min-h-screen max-w-full overflow-x-hidden bg-[#F3F8FB] p-4 space-y-6 sm:p-6">
+        <div className="max-w-full overflow-x-hidden bg-[#F3F8FB] space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-xl font-semibold text-gray-800 sm:text-2xl">
                     Career And Training

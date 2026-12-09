@@ -131,7 +131,7 @@ const MyLettersPage = () => {
   ];
 
   return (
-    <div className="flex min-h-full flex-col gap-5 p-2 sm:p-4">
+    <div className="flex flex-col gap-5">
       <header>
         <h1 className="mt-1 text-2xl font-semibold text-slate-800">My Letters</h1>
         <p className="mt-1 text-sm text-slate-500">

@@ -13,6 +13,10 @@ import CustomTable from "../components/CustomTable";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
 import NotificationFormModal from "../components/NotificationFormModal";
 
+// Tells the header bell to refetch announcements right away
+const notifyAnnouncementsChanged = () =>
+    window.dispatchEvent(new Event("announcements:changed"));
+
 const Notifications = () => {
     const { user } = useAuth();
 
@@ -101,6 +105,7 @@ const Notifications = () => {
             toast.success(mode === "add" ? "Notification created" : "Notification updated");
             setFormOpen(false);
             fetchNotifications(search, page, rowsPerPage);
+            notifyAnnouncementsChanged();
         } catch (err) {
             toast.error(err.message || "Something went wrong");
         } finally {
@@ -115,6 +120,7 @@ const Notifications = () => {
             if (res?.success) {
                 toast.success("Notification deleted");
                 fetchNotifications(search, page, rowsPerPage);
+                notifyAnnouncementsChanged();
             } else {
                 toast.error(res?.message || "Delete failed");
             }
@@ -145,6 +151,7 @@ const Notifications = () => {
                             : item
                     )
                 );
+                notifyAnnouncementsChanged();
             } else {
                 toast.error(res?.message || "Failed to update status");
             }
@@ -262,7 +269,7 @@ const Notifications = () => {
     ];
 
     return (
-        <div className="p-4 sm:p-6 space-y-6 bg-[#F3F8FB] min-h-screen max-w-full overflow-x-hidden">
+        <div className="space-y-6 bg-[#F3F8FB] max-w-full overflow-x-hidden">
             <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">Notifications</h1>
 
             {/* Toolbar */}

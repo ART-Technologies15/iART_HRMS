@@ -1,5 +1,5 @@
-import React from "react";
-import { Route, Routes, Navigate } from "react-router-dom";
+import React, { useEffect } from "react";
+import { Route, Routes, Navigate, useLocation } from "react-router-dom";
 import Login from "./pages/Login";
 import AttendanceReport from "./pages/AttendanceReport";
 import AdminAttendance from "./pages/AdminAttendance";
@@ -32,9 +32,18 @@ import ProjectDetailPage from "./pages/ProjectDetailPage";
 import MyTasksPage from "./pages/MyTasksPage";
 import MyLettersPage from "./pages/MyLettersPage";
 import { useTheme } from "./context/ThemeContext";
+import TodoBoard from "./pages/TodoBoard";
 
 const App = () => {
   const { resolvedTheme } = useTheme();
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const scrollContainer = document.getElementById("app-scroll-container");
+    const scrollTarget = scrollContainer || window;
+
+    scrollTarget.scrollTo({ top: 0, behavior: "smooth" });
+  }, [pathname]);
 
   return (
     <>
@@ -95,6 +104,10 @@ const App = () => {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/my-letters" element={<MyLettersPage />} />
+          <Route
+            path="/todo"
+            element={<TodoBoard />}
+          />
           <Route
             path="/my-tasks"
             element={

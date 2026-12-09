@@ -7,7 +7,12 @@ import moment from "moment";
  *  - standalone:   false (default) -> flat list, for use inside an existing panel (Dashboard)
  *                  true            -> renders its own card with a title (Calendar page sidebar)
  */
-const UpcomingHolidaysCard = ({ calendarData = [], standalone = false }) => {
+const UpcomingHolidaysCard = ({
+  calendarData = [],
+  standalone = false,
+  title = "Upcoming holidays",
+  emptyText = "No upcoming holidays",
+}) => {
   const holidays = useMemo(() => {
     const today = moment().startOf("day");
     const list = [];

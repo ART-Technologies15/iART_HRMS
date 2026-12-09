@@ -209,6 +209,25 @@ const AdminDashboard = () => {
     loadDashboard();
   }, [loadDashboard]);
 
+  const loadNotifications = useCallback(async () => {
+    try {
+      const res = await getActiveNotifications();
+      if (res?.success) {
+        setNotifications(res.notifications || []);
+        setBirthdays(res.birthdays || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch notifications", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadNotifications();
+    window.addEventListener("announcements:refresh", loadNotifications);
+    return () =>
+      window.removeEventListener("announcements:refresh", loadNotifications);
+  }, [loadNotifications]);
+
   /* ---------- Derived stats ---------- */
   const stats = useMemo(() => {
     const present = attendanceRows.filter((r) => r.punchIn);
@@ -474,6 +493,7 @@ const AdminDashboard = () => {
         {/* ── Announcements + birthdays ── */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Panel
+            id="announcements"
             title="Announcements"
             subtitle="Company updates and important notices"
             count={notifications.length}

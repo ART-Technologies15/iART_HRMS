@@ -131,19 +131,6 @@ const LoginPage = () => {
             />
           </div>
 
-          {/* Remember Me */}
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center space-x-2 text-gray-600 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={() => setRemember(!remember)}
-                className="accent-[#1D9BF0]"
-              />
-              <span>Remember me</span>
-            </label>
-          </div>
-
           {/* Login Button */}
           <button
             type="submit"
