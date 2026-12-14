@@ -160,6 +160,20 @@ const ensureCanView = (todo, req) => {
     }
 };
 
+// Admin can delete any task.
+// Everyone else can only delete a task they created for themselves.
+const canDeleteTodo = (todo, req) => {
+    if (isAdmin(req)) return true;
+
+    const userId = getUserId(req);
+    if (!userId) return false;
+
+    return (
+        todo.createdBy?.toString() === userId &&
+        todo.assignedTo?.toString() === userId
+    );
+};
+
 // Find task or throw error
 const getTodoOrFail = async (id) => {
     validateObjectId(id, "Todo ID");
@@ -900,18 +914,11 @@ const getTodoStatsHandler = async (req, res) => {
 // ======================================================
 
 const deleteTodoHandler = async (req, res) => {
-    const userId = getUserId(req);
-
     const todo = await getTodoOrFail(req.params.id);
 
-    ensureCanView(todo, req);
-
-    const isCreator =
-        todo.createdBy.toString() === userId;
-
-    if (!isManager(req) && !isCreator) {
+    if (!canDeleteTodo(todo, req)) {
         throw createError(
-            "Only the task creator, Admin or HR can delete this task",
+            "You can only delete tasks you created for yourself. Tasks assigned by someone else can only be deleted by an admin.",
             403,
             "TODO_DELETE_DENIED"
         );
