@@ -33,6 +33,7 @@ import MyTasksPage from "./pages/MyTasksPage";
 import MyLettersPage from "./pages/MyLettersPage";
 import { useTheme } from "./context/ThemeContext";
 import TodoBoard from "./pages/TodoBoard";
+import ClientAddressBookPage from "./pages/ClientAddressBookPage";
 
 const App = () => {
   const { resolvedTheme } = useTheme();
@@ -138,6 +139,14 @@ const App = () => {
             element={
               <AdminRoute>
                 <AdminAttendance />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/client-address-book"
+            element={
+              <AdminRoute>
+                <ClientAddressBookPage />
               </AdminRoute>
             }
           />

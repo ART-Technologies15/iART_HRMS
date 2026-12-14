@@ -4,7 +4,8 @@ import html2canvas from 'html2canvas'
 import iArtLogo from "../assets/logoiart.svg";
 import { saveAs } from "file-saver";
 import { getClientInvoiceNumber, createClientInvoiceNumber } from "../api/authApi";
-
+import { ChevronDown, Loader2, Search, X } from 'lucide-react'
+import { getClientAddresses } from "../api/clientAddressBookApi";
 /**
  * Client Invoice generator — fully client-side.
  *
@@ -215,6 +216,164 @@ const useContainerWidth = () => {
     return [ref, width]
 }
 
+// Dropdown that loads the client address book only when it is opened.
+const ClientPicker = ({ onSelect }) => {
+    const [open, setOpen] = useState(false)
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
+    const [options, setOptions] = useState([])
+    const [query, setQuery] = useState('')
+    const [selectedLabel, setSelectedLabel] = useState('')
+
+    const wrapperRef = useRef(null)
+    const requestRef = useRef(0)
+
+    const loadClients = async (search) => {
+        const requestId = ++requestRef.current
+        setLoading(true)
+        setError('')
+
+        try {
+            const response = await getClientAddresses({ page: 1, limit: 50, search })
+            if (requestId !== requestRef.current) return
+
+            if (!response?.success) {
+                throw new Error(response?.message || 'Failed to load clients')
+            }
+
+            setOptions(response?.data?.clients || response?.clients || [])
+        } catch (err) {
+            if (requestId !== requestRef.current) return
+            setOptions([])
+            setError(
+                err?.response?.data?.message ||
+                err.message ||
+                'Could not load the address book.'
+            )
+        } finally {
+            if (requestId === requestRef.current) setLoading(false)
+        }
+    }
+
+    // Runs only while the dropdown is open: once on open, then on (debounced) search typing.
+    useEffect(() => {
+        if (!open) return undefined
+
+        const timer = setTimeout(() => loadClients(query.trim()), query ? 350 : 0)
+        return () => clearTimeout(timer)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, query])
+
+    // Close when clicking outside
+    useEffect(() => {
+        if (!open) return undefined
+
+        const handleOutside = (e) => {
+            if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+                setOpen(false)
+                setQuery('')
+            }
+        }
+
+        document.addEventListener('mousedown', handleOutside)
+        return () => document.removeEventListener('mousedown', handleOutside)
+    }, [open])
+
+    const toggle = () => {
+        if (open) setQuery('')
+        setOpen((prev) => !prev)
+    }
+
+    const choose = (c) => {
+        onSelect(c)
+        setSelectedLabel(c.company ? `${c.name} — ${c.company}` : c.name)
+        setOpen(false)
+        setQuery('')
+    }
+
+    return (
+        <div ref={wrapperRef} className="relative">
+            <span className="block text-xs font-medium text-gray-500 dark:text-zinc-400 mb-1">
+                Select from address book
+            </span>
+
+            <button
+                type="button"
+                onClick={toggle}
+                className="flex w-full items-center justify-between rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-cyan-600/40 focus:border-cyan-600 dark:border-[#33333a] dark:bg-[#131316] dark:text-zinc-100"
+            >
+                <span className={selectedLabel ? 'text-gray-800 dark:text-zinc-100' : 'text-gray-400 dark:text-zinc-500'}>
+                    {selectedLabel || 'Choose a saved client'}
+                </span>
+                <ChevronDown size={16} className="text-gray-400 dark:text-zinc-400" />
+            </button>
+
+            {open && (
+                <div className="absolute z-30 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-lg dark:border-[#33333a] dark:bg-[#131316]">
+                    <div className="relative border-b border-gray-100 p-2 dark:border-[#33333a]">
+                        <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 dark:text-zinc-500" />
+                        <input
+                            autoFocus
+                            type="text"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Search name, company, email, phone..."
+                            className="w-full rounded-md border border-gray-200 py-1.5 pl-8 pr-8 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-600/40 focus:border-cyan-600 dark:border-[#33333a] dark:bg-[#1e1e23] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                        />
+                        {query && (
+                            <button
+                                type="button"
+                                onClick={() => setQuery('')}
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-zinc-400 dark:hover:text-zinc-200"
+                                aria-label="Clear search"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="max-h-64 overflow-y-auto">
+                        {loading ? (
+                            <div className="flex items-center justify-center gap-2 px-3 py-4 text-sm text-gray-500 dark:text-zinc-400">
+                                <Loader2 size={16} className="animate-spin" /> Loading clients...
+                            </div>
+                        ) : error ? (
+                            <div className="px-3 py-4 text-sm text-red-600 dark:text-red-400">
+                                {error}
+                                <button
+                                    type="button"
+                                    onClick={() => loadClients(query.trim())}
+                                    className="ml-2 font-medium text-cyan-700 hover:underline dark:text-sky-300"
+                                >
+                                    Retry
+                                </button>
+                            </div>
+                        ) : options.length === 0 ? (
+                            <p className="px-3 py-4 text-sm text-gray-500 dark:text-zinc-400">
+                                {query ? 'No matching clients.' : 'No clients in the address book.'}
+                            </p>
+                        ) : (
+                            options.map((c) => (
+                                <button
+                                    key={c._id}
+                                    type="button"
+                                    onClick={() => choose(c)}
+                                    className="block w-full border-b border-gray-50 px-3 py-2 text-left hover:bg-cyan-50 last:border-b-0 dark:border-[#33333a] dark:hover:bg-[#1e1e23]"
+                                >
+                                    <span className="block text-sm font-medium text-gray-800 dark:text-zinc-100">{c.name}</span>
+                                    <span className="block truncate text-xs text-gray-500 dark:text-zinc-400">
+                                        {[c.company, c.email, c.phone].filter(Boolean).join(' · ')}
+                                    </span>
+                                </button>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    )
+}
+
 // ---- main component ----------------------------------------------------
 
 export const ClientInvoice = () => {
@@ -291,6 +450,18 @@ export const ClientInvoice = () => {
     // Scale the true-size A4 pages down so the whole page width fits its column, with no scrollbar.
     const scale = previewContainerWidth > 0 ? Math.min(1, previewContainerWidth / A4_WIDTH) : 1
 
+    // ---- address book autofill ----
+    const handleSelectClient = (c) => {
+        setClient({
+            name: c.name || '',
+            company: c.company || '',
+            address: c.address || '',
+            phone: c.phone || '',
+            email: c.email || '',
+            gstin: '', // address book has no GSTIN, so clear any previous client's value
+        })
+    }
+
     // ---- generate invoice number ----
     const generateInvoiceNumber = ({
         invoiceType,
@@ -344,18 +515,10 @@ export const ClientInvoice = () => {
     const handleFetchInvoiceNumber = async () => {
         if (!meta.includeSerial) return;
 
-        if (!meta.serviceType) {
-            alert("Please select a service before fetching a serial.");
-            return;
-        }
-
         setFetchingInvoiceNumber(true);
 
         try {
-            const response = await getClientInvoiceNumber({
-                type: meta.invoiceType,
-                service: meta.serviceType,
-            });
+            const response = await getClientInvoiceNumber();
 
             const nextSerial = response?.data?.serial;
 
@@ -453,27 +616,22 @@ export const ClientInvoice = () => {
         try {
             if (meta.includeSerial) {
                 if (!meta.serial.trim()) {
-                    throw new Error(
-                        "Please enter a serial number or fetch the next serial."
-                    );
+                    throw new Error("Please enter a serial number or fetch the next serial.");
                 }
 
-                // Create the invoice record only when a service is selected.
-                // Manual serials can be used without selecting a service.
-                if (meta.serviceType && !invoiceCreated) {
+                if (!invoiceCreated) {
                     const response = await createClientInvoiceNumber({
                         type: meta.invoiceType,
                         service: meta.serviceType,
                         serial: meta.serial.trim(),
                         invoiceDate: meta.date,
                         invoiceDueDate: meta.dueDate || null,
+                        includeMonthYear: meta.includeMonthYear,
+                        includeSerial: meta.includeSerial,
                     });
 
                     if (!response?.success) {
-                        throw new Error(
-                            response?.message ||
-                            "Could not create the client invoice."
-                        );
+                        throw new Error(response?.message || "Could not create the client invoice.");
                     }
 
                     setInvoiceCreated(true);
@@ -692,6 +850,9 @@ ${clone.outerHTML}
 
                     <Section title="Bill To">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="sm:col-span-2">
+                                <ClientPicker onSelect={handleSelectClient} />
+                            </div>
                             <Field
                                 label="Client name"
                                 value={client.name}
@@ -803,7 +964,6 @@ ${clone.outerHTML}
                                             setMeta((prev) => ({
                                                 ...prev,
                                                 invoiceType,
-                                                serial: "", // clear old serial when type changes
                                             }));
 
                                             setInvoiceCreated(false);
@@ -834,7 +994,7 @@ ${clone.outerHTML}
                                             setMeta((prev) => ({
                                                 ...prev,
                                                 serviceType,
-                                                serial: "",
+
                                             }));
 
                                             setInvoiceCreated(false);
@@ -875,17 +1035,11 @@ ${clone.outerHTML}
                                         <button
                                             type="button"
                                             onClick={handleFetchInvoiceNumber}
-                                            disabled={fetchingInvoiceNumber || !meta.serviceType}
+                                            disabled={fetchingInvoiceNumber}
                                             className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-600 bg-cyan-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
                                         >
                                             {fetchingInvoiceNumber ? "Loading..." : "↻ Next Serial"}
                                         </button>
-
-                                        {!meta.serviceType && (
-                                            <p className="mt-1 text-xs text-amber-600">
-                                                Select a service to fetch the next serial.
-                                            </p>
-                                        )}
                                     </div>
                                 )}
                             </div>

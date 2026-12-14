@@ -28,6 +28,7 @@ import {
   ListTodo,
   Calendar,
   FolderKanban,
+  BookUser,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -653,6 +654,21 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
                         className={iconClasses({ isActive })}
                       />
                       <span>Client Invoice</span>
+                    </>
+                  )}
+                </NavLink>
+
+                <NavLink
+                  to="/client-address-book"
+                  onClick={() => setSidebarOpen(false)}
+                  className={linkClasses}
+                >
+                  {({ isActive }) => (
+                    <>
+                      <BookUser
+                        className={iconClasses({ isActive })}
+                      />
+                      <span>Client Address Book</span>
                     </>
                   )}
                 </NavLink>
