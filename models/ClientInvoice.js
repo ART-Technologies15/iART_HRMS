@@ -5,13 +5,13 @@ const clientInvoiceSchema = new mongoose.Schema(
     {
         type: {
             type: String,
-            required: true,
+            default: "",
             trim: true,
         },
 
         service: {
             type: String,
-            required: true,
+            default: "",
             trim: true,
             uppercase: true,
         },
@@ -47,13 +47,11 @@ const clientInvoiceSchema = new mongoose.Schema(
 // Same serial cannot be used again for the same type + service
 clientInvoiceSchema.index(
     {
-        type: 1,
-        service: 1,
         serial: 1,
     },
     {
         unique: true,
-        name: "unique_type_service_serial",
+        name: "unique_serial",
     }
 );
 

@@ -64,7 +64,6 @@ export async function uploadToS3(buffer, fileName, mimeType, options = {}) {
   }
 }
 
-
 export async function deleteS3File(fileUrl) {
   if (!fileUrl) return;
   const file = fileUrl.fileUrl || fileUrl;

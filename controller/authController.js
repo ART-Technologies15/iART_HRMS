@@ -3390,20 +3390,6 @@ export const createClientInvoiceNumber = async (req, res) => {
     // VALIDATION
     // ------------------------------------------------------
 
-    if (!type) {
-      return res.status(400).json({
-        success: false,
-        message: "Invoice type is required.",
-      });
-    }
-
-    if (!service) {
-      return res.status(400).json({
-        success: false,
-        message: "Service is required.",
-      });
-    }
-
     if (!serial) {
       return res.status(400).json({
         success: false,
@@ -3464,8 +3450,8 @@ export const createClientInvoiceNumber = async (req, res) => {
     // GET CODES
     // ------------------------------------------------------
 
-    const typeCode = getTypeCode(type);
-    const serviceCode = getServiceCode(service);
+    const typeCode = type ? getTypeCode(type) : "";
+    const serviceCode = service ? getServiceCode(service) : "";
 
     // ------------------------------------------------------
     // GENERATE FULL INVOICE NUMBER
@@ -3483,16 +3469,7 @@ export const createClientInvoiceNumber = async (req, res) => {
     // ------------------------------------------------------
 
     const existingInvoice = await ClientInvoice.findOne({
-      $or: [
-        {
-          invoiceNumber,
-        },
-        {
-          type: typeCode,
-          service: serviceCode,
-          serial: String(serialNumber),
-        },
-      ],
+      $or: [{ invoiceNumber }, { serial: String(serialNumber) }],
     }).lean();
 
     if (existingInvoice) {
@@ -3561,10 +3538,6 @@ export const createClientInvoiceNumber = async (req, res) => {
 
 export const getClientInvoiceNumber = async (req, res) => {
   try {
-    // ------------------------------------------------------
-    // ADMIN CHECK
-    // ------------------------------------------------------
-
     if (req.user.role !== "admin") {
       return res.status(403).json({
         success: false,
@@ -3572,78 +3545,25 @@ export const getClientInvoiceNumber = async (req, res) => {
       });
     }
 
-    // ------------------------------------------------------
-    // QUERY PARAMS
-    // ------------------------------------------------------
+    // Serial is stored as a string, so convert before taking the max
+    const [result] = await ClientInvoice.aggregate([
+      {
+        $addFields: {
+          serialNumber: {
+            $convert: { input: "$serial", to: "long", onError: 0, onNull: 0 },
+          },
+        },
+      },
+      { $group: { _id: null, maxSerial: { $max: "$serialNumber" } } },
+    ]);
 
-    const { type, service } = req.query;
-
-    if (!type || !service) {
-      return res.status(400).json({
-        success: false,
-        message: "type and service are required.",
-      });
-    }
-
-    // ------------------------------------------------------
-    // CONVERT TO CODES
-    // ------------------------------------------------------
-
-    const typeCode = getTypeCode(type);
-    const serviceCode = getServiceCode(service);
-
-    // ------------------------------------------------------
-    // FIND LATEST INVOICE FOR THIS TYPE + SERVICE
-    // ------------------------------------------------------
-
-    const latestInvoice = await ClientInvoice.findOne({
-      type: typeCode,
-      service: serviceCode,
-    })
-      .sort({
-        createdAt: -1,
-      })
-      .lean();
-
-    // ------------------------------------------------------
-    // CALCULATE NEXT SERIAL
-    // ------------------------------------------------------
-
-    let nextSerial = 1;
-
-    if (latestInvoice) {
-      const lastSerial = Number(latestInvoice.serial);
-
-      if (!Number.isNaN(lastSerial)) {
-        nextSerial = lastSerial + 1;
-      }
-    }
-
-    // ------------------------------------------------------
-    // GENERATE PREVIEW INVOICE NUMBER
-    // ------------------------------------------------------
-
-    const invoiceDate = new Date();
-
-    const invoiceNumber = generateInvoiceNumber({
-      type: typeCode,
-      service: serviceCode,
-      invoiceDate,
-      serial: nextSerial,
-    });
-
-    // ------------------------------------------------------
-    // RESPONSE
-    // ------------------------------------------------------
+    const nextSerial = (result?.maxSerial || 0) + 1;
 
     return res.status(200).json({
       success: true,
-      message: "Next client invoice number generated successfully.",
+      message: "Next client invoice serial generated successfully.",
       data: {
-        type: typeCode,
-        service: serviceCode,
         serial: String(nextSerial),
-        invoiceNumber,
       },
     });
   } catch (err) {

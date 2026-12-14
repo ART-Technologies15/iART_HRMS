@@ -41,14 +41,31 @@ export const generateInvoiceNumber = ({
     service,
     invoiceDate,
     serial,
+    includeMonthYear = true,
+    includeSerial = true,
 }) => {
+    const parts = ["IART"];
+
     const typeCode = getTypeCode(type);
     const serviceCode = getServiceCode(service);
 
-    const date = new Date(invoiceDate);
+    if (typeCode) parts.push(typeCode);
+    if (serviceCode) parts.push(serviceCode);
 
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const year = String(date.getFullYear()).slice(-2);
+    if (includeMonthYear && invoiceDate) {
+        const date = new Date(invoiceDate);
 
-    return `IART-${typeCode}-${serviceCode}-${month}${year}-${serial}`;
+        if (!Number.isNaN(date.getTime())) {
+            const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+            const year = String(date.getUTCFullYear()).slice(-2);
+
+            parts.push(`${month}${year}`);
+        }
+    }
+
+    if (includeSerial && serial !== undefined && serial !== null && serial !== "") {
+        parts.push(String(serial));
+    }
+
+    return parts.join("-");
 };
