@@ -3,6 +3,16 @@ import { X, Loader2, UserRound, CalendarDays } from "lucide-react";
 import { toast } from "react-toastify";
 import { getPhoneBook } from "../api/authApi";
 
+const getTodayDate = () => {
+    const today = new Date();
+
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+};
+
 const initialForm = {
     title: "",
     description: "",
@@ -40,7 +50,7 @@ const TodoModal = ({
             status: todo?.status || "pending",
             dueDate: todo?.dueDate
                 ? new Date(todo.dueDate).toISOString().slice(0, 10)
-                : "",
+                : getTodayDate(),
             assignedTo:
                 typeof todo?.assignedTo === "object"
                     ? todo.assignedTo?._id || ""
@@ -91,7 +101,7 @@ const TodoModal = ({
             description: form.description.trim(),
             priority: form.priority,
             status: form.status,
-            dueDate: form.dueDate || null,
+            dueDate: form.dueDate || getTodayDate(),
             assignedTo: showAssigneeDropdown
                 ? form.assignedTo || userId
                 : userId,

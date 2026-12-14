@@ -10,6 +10,7 @@ import {
     Loader2,
     AlertCircle,
     RefreshCw,
+    Trash2,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
@@ -19,9 +20,11 @@ import {
     createTodo,
     updateTodo,
     updateTodoStatus,
+    deleteTodo,
 } from "../api/todoApi";
 import TodoModal from "../components/TodoModal";
 import TodoUserPicker from "../components/TodoUserPicker";
+import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
 
 const columns = [
     {
@@ -92,6 +95,15 @@ const formatDate = (date) => {
     });
 };
 
+const getTodayDate = () => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+};
+
 const isOverdue = (date, status) => {
     if (!date || status === "completed" || status === "cancelled") {
         return false;
@@ -108,10 +120,19 @@ const TodoBoard = ({ assignSame }) => {
     const requestRef = useRef(0);
     const currentUserId = user?._id || user?.id;
 
-    // Only the person who created the task can edit its details
+    // Admin can edit any task; everyone else only tasks they created
     const canEdit = (todo) =>
-        Boolean(currentUserId) &&
-        String(getId(todo.createdBy)) === String(currentUserId);
+        isAdmin ||
+        (Boolean(currentUserId) &&
+            String(getId(todo.createdBy)) === String(currentUserId));
+
+    // Mirrors the backend rule: admin deletes any task; everyone else only
+    // tasks they created for themselves.
+    const canDelete = (todo) =>
+        isAdmin ||
+        (Boolean(currentUserId) &&
+            String(getId(todo.createdBy)) === String(currentUserId) &&
+            String(getId(todo.assignedTo)) === String(currentUserId));
 
 
     // Non-admin users always get assigned tasks for themselves.
@@ -132,6 +153,8 @@ const TodoBoard = ({ assignSame }) => {
     const [viewUser, setViewUser] = useState(null);
 
     const [debouncedSearch, setDebouncedSearch] = useState("");
+
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const toggleExpanded = (id) =>
         setExpandedTodos((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -213,9 +236,16 @@ const TodoBoard = ({ assignSame }) => {
         try {
             setSaving(true);
 
+            const requestPayload = selectedTodo
+                ? payload
+                : {
+                    ...payload,
+                    dueDate: payload.dueDate || getTodayDate(),
+                };
+
             const response = selectedTodo
-                ? await updateTodo(selectedTodo._id, payload)
-                : await createTodo(payload);
+                ? await updateTodo(selectedTodo._id, requestPayload)
+                : await createTodo(requestPayload);
 
             if (!response?.success) {
                 toast.error(response?.message || "Unable to save task.");
@@ -287,6 +317,28 @@ const TodoBoard = ({ assignSame }) => {
 
         handleStatusChange(draggedTodo, status);
         setDraggedTodo(null);
+    };
+
+    const handleDeleteTodo = async () => {
+        const target = deleteTarget;
+        if (!target?._id) return;
+
+        try {
+            const response = await deleteTodo(target._id);
+
+            if (response?.success) {
+                toast.success("Task deleted.");
+                setTodos((prev) => prev.filter((item) => item._id !== target._id));
+            } else {
+                toast.error(response?.message || "Unable to delete task.");
+            }
+        } catch (error) {
+            toast.error(
+                error?.response?.data?.message || "Unable to delete task."
+            );
+        } finally {
+            setDeleteTarget(null);
+        }
     };
 
     return (
@@ -414,16 +466,29 @@ const TodoBoard = ({ assignSame }) => {
                                                     {todo.priority || "medium"}
                                                 </span>
 
-                                                {canEdit(todo) && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openEditModal(todo)}
-                                                        title="Edit task"
-                                                        className="rounded-lg p-1.5 text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-blue-600 dark:hover:bg-slate-800 sm:opacity-0 sm:group-hover:opacity-100"
-                                                    >
-                                                        <Pencil size={15} />
-                                                    </button>
-                                                )}
+                                                <div className="flex items-center gap-0.5">
+                                                    {canEdit(todo) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openEditModal(todo)}
+                                                            title="Edit task"
+                                                            className="rounded-lg p-1.5 text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-blue-600 dark:hover:bg-slate-800 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                        >
+                                                            <Pencil size={15} />
+                                                        </button>
+                                                    )}
+
+                                                    {canDelete(todo) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDeleteTarget(todo)}
+                                                            title="Delete task"
+                                                            className="rounded-lg p-1.5 text-slate-400 opacity-100 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                        >
+                                                            <Trash2 size={15} />
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </div>
 
                                             <h3 className="break-words text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -433,7 +498,7 @@ const TodoBoard = ({ assignSame }) => {
                                             {todo.description && (
                                                 <div className="">
                                                     <p
-                                                        className={`whitespace-pre-wrap break-words text-xs leading-5 text-slate-500 dark:text-slate-400 ${expandedTodos[todo._id] ? "" : "line-clamp-3"
+                                                        className={`whitespace-pre-wrap break-words text-xs leading-5 text-slate-500 dark:text-slate-400 ${expandedTodos[todo._id] ? "" : "line-clamp-2"
                                                             }`}
                                                     >
                                                         {todo.description}
@@ -451,7 +516,7 @@ const TodoBoard = ({ assignSame }) => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                                            <div className="mt-1 space-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                                                 {/* Created date */}
                                                 <div className="flex items-center justify-between gap-2 text-slate-500">
                                                     <span className="flex items-center gap-1.5">
@@ -543,6 +608,19 @@ const TodoBoard = ({ assignSame }) => {
                 user={user}
                 assignSame={shouldAssignSame}
                 loading={saving}
+            />
+
+            <ConfirmDeleteModal
+                open={!!deleteTarget}
+                title="Delete Task"
+                message={`Are you sure you want to delete "${deleteTarget?.title}"${deleteTarget && !isSamePerson(deleteTarget.createdBy, deleteTarget.assignedTo)
+                    ? ` assigned to ${getPersonName(deleteTarget.assignedTo) || "this employee"}`
+                    : ""
+                    }? This cannot be undone.`}
+                confirmText="Delete"
+                confirmVariant="danger"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={handleDeleteTodo}
             />
         </div>
     );
