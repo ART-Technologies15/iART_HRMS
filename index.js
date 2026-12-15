@@ -11,6 +11,7 @@ import assestsRoutes from "./routes/assestsRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import todoRoutes from "./routes/todo.routes.js";
 import clientAddressBookRoutes from "./routes/clientAddressBook.routes.js";
+import feedbackRoutes from "./routes/feedback.routes.js";
 import cors from "cors";
 import morgan from "morgan";
 
@@ -35,6 +36,7 @@ app.use("/api/assests", assestsRoutes);
 app.use("/api/project", projectRoutes);
 app.use("/api/todo", todoRoutes);
 app.use("/api/client-address-book", clientAddressBookRoutes);
+app.use("/api/feedback", feedbackRoutes);
 app.get("/", (req, res) => res.send("Attendance Portal API is running"));
 
 const PORT = process.env.PORT_KEY || 5000;

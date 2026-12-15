@@ -10,6 +10,7 @@ import Regularization from "../models/Regularization.js";
 import MailService from "../services/mailService.js";
 import LeaveBalanceHistory from "../models/LeaveBalanceHistory.js";
 import AttendanceAudit from "../models/AttendanceAudit.js";
+import { buildDashboardStats } from "../helpers/attendanceStats.js";
 
 const ONTIME_THRESHOLD_MINUTES = 10 * 60; // 10:00 AM / 600 mins
 
@@ -828,6 +829,26 @@ export const getOntimeandOnLatePercentage = async (req, res) => {
       message: "Server error while calculating punctuality.",
       error: err.message,
     });
+  }
+};
+
+export const getDashboardStats = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (req.user.role !== "admin" && String(req.user._id) !== String(userId)) {
+      return res.status(403).json({ success: false, message: "Not allowed" });
+    }
+
+    const doc = await Attendance.findOne({ userId }).select("records").lean();
+
+    res.status(200).json({
+      success: true,
+      data: buildDashboardStats(doc?.records || []),
+    });
+  } catch (err) {
+    console.error("Error in getDashboardStats:", err);
+    res.status(500).json({ success: false, message: "Server error while fetching dashboard stats." });
   }
 };
 

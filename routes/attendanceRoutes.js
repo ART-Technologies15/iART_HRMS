@@ -14,6 +14,7 @@ import {
   updateRegularizationByAdmin,
   getAllRegularization,
   getRegularizationById,
+  getDashboardStats
 } from "../controller/attendanceController.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { autoMarkAbsentees } from "../controller/autoAbsentController.js";
@@ -27,6 +28,7 @@ router.put("/update-attendance/", protect, updateAttendance);
 router.get("/monthly-hours/:userId", protect, getMonthlyWorkingHours);
 router.get("/today", protect, getTodayAttendanceStatus);
 router.get("/punctuality/:userId", protect, getOntimeandOnLatePercentage);
+router.get("/dashboard-stats/:userId", protect, getDashboardStats);
 router.post("/auto-absent-leave", protect, autoMarkAbsentees);
 router.get("/admin/date/:date", protect, getAttendanceByDateForAdmin);
 router.get("/admin/monthly", protect, getMonthlyAttendanceForAdmin);

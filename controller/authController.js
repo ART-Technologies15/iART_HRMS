@@ -405,13 +405,16 @@ export const getAllUsers = async (req, res) => {
       department = "",
       designation = "",
       isActive = "",
+      selfInclude = "false",
     } = req.query;
 
     // Build search query
-    const query = {
-      _id: { $ne: req.user._id },
-      // isActive: true,
-    };
+    const query = {};
+
+    // Exclude the logged-in user unless selfInclude=true
+    if (selfInclude !== "true") {
+      query._id = { $ne: req.user._id };
+    }
 
     if (search) {
       const regex = new RegExp(search, "i");

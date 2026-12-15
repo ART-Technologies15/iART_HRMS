@@ -225,7 +225,7 @@ export const updateProject = handle(async (req, res) => {
 
     const allowed = [
         "name", "description", "priority", "startDate", "endDate",
-        "department", "manager", "tags", "assignmentType",
+        "department", "manager", "tags", "assignmentType", "status",
     ];
     for (const key of allowed) {
         if (req.body[key] !== undefined) project[key] = req.body[key];
