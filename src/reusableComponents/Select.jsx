@@ -395,8 +395,8 @@ const Select = forwardRef(
             disabled={disabled || loading}
             onClick={() => setIsOpen((prev) => !prev)}
             className={`input relative flex w-full min-w-0 items-center justify-between gap-2 pr-9 text-left dark:bg-[#131316] dark:border-[#33333a] dark:text-zinc-100 ${error
-                ? "border-error-500 focus:border-error-500"
-                : "focus:border-[#183C31] dark:focus:border-sky-400 focus:ring-1 focus:ring-[#183C31]/20 dark:focus:ring-sky-400/20"
+              ? "border-error-500 focus:border-error-500"
+              : "focus:border-[#4EA3F7] dark:focus:border-sky-400 focus:ring-1 focus:ring-[#4EA3F7]/20 dark:focus:ring-sky-400/20"
               } ${loading ? "cursor-not-allowed opacity-70" : ""}`}
             {...rest}
             aria-haspopup="listbox"
@@ -413,7 +413,7 @@ const Select = forwardRef(
 
             {loading ? (
               <span className="absolute right-3 top-1/2 -translate-y-1/2">
-                <span className="block h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#183C31]" />
+                <span className="block h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-[#4EA3F7]" />
               </span>
             ) : (
               !showClear && (
@@ -471,7 +471,7 @@ const Select = forwardRef(
                         aria-label="Search options"
                         aria-activedescendant={activeDescendant}
                         autoComplete="off"
-                        className="w-full rounded border border-slate-200 dark:border-[#33333a] bg-white dark:bg-[#1e1e23] py-1.5 pl-8 pr-2 text-sm text-black dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#183C31] dark:focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-[#183C31]/20 dark:focus:ring-sky-400/20"
+                        className="w-full rounded border border-slate-200 dark:border-[#33333a] bg-white dark:bg-[#1e1e23] py-1.5 pl-8 pr-2 text-sm text-black dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#4EA3F7] dark:focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-[#4EA3F7]/20 dark:focus:ring-sky-400/20"
                       />
                     </div>
                   </div>
@@ -511,17 +511,17 @@ const Select = forwardRef(
                           }}
                           onClick={() => handleSelect(option)}
                           className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors ${isActive
-                              ? "bg-[#183C31] dark:bg-sky-500 text-white"
-                              : isSelected && !multiple
-                                ? "bg-[#183C31]/10 dark:bg-sky-400/15 font-medium text-[#183C31] dark:text-sky-300"
-                                : "text-black dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#1e1e23]"
+                            ? "bg-[#4EA3F7] dark:bg-sky-500 text-white"
+                            : isSelected && !multiple
+                              ? "bg-[#4EA3F7]/10 dark:bg-sky-400/15 font-medium text-[#0A7AF5] dark:text-sky-300"
+                              : "text-black dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#1e1e23]"
                             }`}
                         >
                           {multiple && (
                             <span
                               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected
-                                  ? "border-[#183C31] dark:border-sky-400 bg-[#183C31] dark:bg-sky-500 text-white"
-                                  : "border-slate-300 dark:border-[#33333a] bg-white dark:bg-[#232328] text-transparent"
+                                ? "border-[#4EA3F7] dark:border-sky-400 bg-[#4EA3F7] dark:bg-sky-500 text-white"
+                                : "border-slate-300 dark:border-[#33333a] bg-white dark:bg-[#232328] text-transparent"
                                 } ${isActive && isSelected ? "border-white" : ""}`}
                             >
                               <Check className="h-3 w-3" strokeWidth={3} />

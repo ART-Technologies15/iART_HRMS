@@ -275,7 +275,7 @@ const AttendanceCard = ({ onPunchOut, hasCompletedKYC }) => {
             onClick={loadError ? fetchStatus : handlePunch}
             disabled={buttonDisabled}
             aria-busy={statusLoading || punchLoading}
-            className={`flex-1 min-h-[44px] px-2 py-2 rounded-lg text-sm font-semibold leading-tight text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${buttonColor}`}
+            className={`flex-1 min-h-[44px] px-2 py-2 cursor-pointer disabled:cursor-not-allowed rounded-lg text-sm font-semibold leading-tight text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${buttonColor}`}
           >
             {renderButtonLabel()}
           </button>

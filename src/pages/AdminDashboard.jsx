@@ -26,6 +26,9 @@ import { getActiveNotifications } from "../api/notificationApi";
 import { getCalendar } from "../api/calendarApi";
 import { getLeavesForAdmin as getLeavesForAdminAPI } from "../api/leaveApi";
 import { getAdminAttendanceByDate as getAttendanceByDateForAdminAPI } from "../api/attendaceApi";
+import FeedbackButton from "../components/FeedbackComponents/FeedbackButton";
+import FeedbackList from "../components/FeedbackComponents/FeedbackList";
+import Button from "../reusableComponents/Button";
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -535,6 +538,28 @@ const AdminDashboard = () => {
             </Panel>
           </div>
         </div>
+
+        {/* ── Suggestions / Feedback ── */}
+        <Panel
+          id="feedback"
+          title="Suggestions & Feedback"
+          subtitle="Share ideas anonymously and react to others"
+          action={
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mr-2 !bg-slate-100 !text-slate-700 hover:!bg-slate-200 dark:!bg-zinc-800 dark:!text-zinc-200 dark:hover:!bg-zinc-700 transition-colors"
+                onClick={() => navigate("/feedback")}
+              >
+                View all suggestions
+              </Button>
+              <FeedbackButton size="sm" label="Add suggestion" variant="primary" />
+            </div>
+          }
+        >
+          <FeedbackList variant="compact" limit={4} showPagination={false} />
+        </Panel>
       </div>
     </div>
   );

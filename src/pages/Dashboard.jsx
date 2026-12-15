@@ -18,12 +18,15 @@ import {
   getGreeting,
 } from "../components/DashboardUI";
 import {
-  getMonthlyWorkingHoursAPI,
-  getPunctualityAPI,
+  getDashboardStatsAPI
 } from "../api/attendaceApi";
 import { getActiveNotifications } from "../api/notificationApi";
 import { getCalendar } from "../api/calendarApi";
 import { useAuth } from "../context/AuthContext";
+import FeedbackButton from "../components/FeedbackComponents/FeedbackButton";
+import FeedbackList from "../components/FeedbackComponents/FeedbackList";
+import Button from "../reusableComponents/Button";
+import { useNavigate } from "react-router-dom";
 
 const formatSeconds = (sec = 0) => {
   const h = Math.floor(sec / 3600);
@@ -37,6 +40,7 @@ const calcChange = (current, prev) => {
 };
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const userId = user?._id;
 
@@ -60,48 +64,18 @@ const Dashboard = () => {
   const loadStats = useCallback(async () => {
     if (!userId) return;
 
-    const now = new Date();
-    const currMonth = now.getMonth() + 1;
-    const currYear = now.getFullYear();
-    const prevMonth = currMonth === 1 ? 12 : currMonth - 1;
-    const prevYear = currMonth === 1 ? currYear - 1 : currYear;
-
-    setMonths({
-      current: new Date(currYear, currMonth - 1).toLocaleString("en-IN", {
-        month: "long",
-      }),
-      previous: new Date(prevYear, prevMonth - 1).toLocaleString("en-IN", {
-        month: "long",
-      }),
-    });
-
     setStatsLoading(true);
     setStatsError(false);
 
     try {
-      const [punctuality, currHours, prevHours] = await Promise.all([
-        getPunctualityAPI(userId, currMonth, currYear),
-        getMonthlyWorkingHoursAPI(userId, currMonth, currYear),
-        getMonthlyWorkingHoursAPI(userId, prevMonth, prevYear),
-      ]);
+      const res = await getDashboardStatsAPI(userId);
+      const d = res.data;
 
-      const p = punctuality.data;
-      const currSec = currHours.data.totalWorkingSeconds || 0;
-      const prevSec = prevHours.data.totalWorkingSeconds || 0;
-
+      setMonths({ current: d.month, previous: d.previousMonth, throughDay: d.throughDay });
       setStats({
-        onTime: {
-          value: p.onTime.percentage,
-          change: parseFloat(p.onTime.change) || 0,
-        },
-        late: {
-          value: p.late.percentage,
-          change: parseFloat(p.late.change) || 0,
-        },
-        hours: {
-          value: formatSeconds(currSec),
-          change: calcChange(currSec, prevSec),
-        },
+        onTime: { value: d.onTime.percentage, change: d.onTime.change },
+        late: { value: d.late.percentage, change: d.late.change },
+        hours: { value: formatSeconds(d.hours.totalWorkingSeconds), change: d.hours.change },
       });
     } catch (err) {
       console.error("Failed to load dashboard stats", err);
@@ -148,7 +122,7 @@ const Dashboard = () => {
   useEffect(() => {
     loadStats();
   }, [loadStats, refresh]);
-  
+
   useEffect(() => {
     window.addEventListener("announcements:refresh", loadNotifications);
     return () =>
@@ -210,7 +184,7 @@ const Dashboard = () => {
         <div>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-800">
-              {months.current ? `${months.current} at a glance` : "This month"}
+              {months.current ? `${months.current} so far (1–${months.throughDay})` : "This month"}
             </h2>
 
             {statsError && (
@@ -231,7 +205,7 @@ const Dashboard = () => {
               label="On-time arrivals"
               value={stats.onTime.value}
               change={stats.onTime.change}
-              compareLabel={`vs ${months.previous}`}
+              compareLabel={`vs ${months.previous} 1–${months.throughDay}`}
               loading={statsLoading}
             />
             <StatCard
@@ -241,7 +215,7 @@ const Dashboard = () => {
               value={stats.late.value}
               change={stats.late.change}
               inverse
-              compareLabel={`vs ${months.previous}`}
+              compareLabel={`vs ${months.previous} 1–${months.throughDay}`}
               loading={statsLoading}
             />
             <StatCard
@@ -250,7 +224,7 @@ const Dashboard = () => {
               label="Total working hours"
               value={stats.hours.value}
               change={stats.hours.change}
-              compareLabel={`vs ${months.previous}`}
+              compareLabel={`vs ${months.previous} 1–${months.throughDay}`}
               loading={statsLoading}
             />
           </div>
@@ -293,6 +267,28 @@ const Dashboard = () => {
             )}
           </Panel>
         </div>
+
+        {/* ── Row 4: Suggestions / Feedback ── */}
+        <Panel
+          id="feedback"
+          title="Suggestions & Feedback"
+          subtitle="Share ideas anonymously and react to others"
+          action={
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mr-2 !bg-slate-100 !text-slate-700 hover:!bg-slate-200 dark:!bg-zinc-800 dark:!text-zinc-200 dark:hover:!bg-zinc-700 transition-colors"
+                onClick={() => navigate("/feedback")}
+              >
+                View all suggestions
+              </Button>
+              <FeedbackButton size="sm" label="Add suggestion" variant="primary" />
+            </div>
+          }
+        >
+          <FeedbackList variant="compact" limit={4} showPagination={false} />
+        </Panel>
       </div>
     </div>
   );

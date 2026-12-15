@@ -34,6 +34,7 @@ import MyLettersPage from "./pages/MyLettersPage";
 import { useTheme } from "./context/ThemeContext";
 import TodoBoard from "./pages/TodoBoard";
 import ClientAddressBookPage from "./pages/ClientAddressBookPage";
+import FeedbackPage from "./pages/FeedbackPage";
 
 const App = () => {
   const { resolvedTheme } = useTheme();
@@ -76,6 +77,7 @@ const App = () => {
           <Route path="/dashboard" element={<DashboardRouter />} />
           <Route path="/leave" element={<LeavesPage />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/feedback" element={<FeedbackPage />} />
           <Route
             path="/attendance"
             element={

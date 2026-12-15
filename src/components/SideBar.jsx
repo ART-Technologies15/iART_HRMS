@@ -232,6 +232,18 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
               </>
             )}
           </NavLink>
+          <NavLink
+            to="/feedback"
+            onClick={() => setSidebarOpen(false)}
+            className={linkClasses}
+          >
+            {({ isActive }) => (
+              <>
+                <LayoutDashboard className={iconClasses({ isActive })} />
+                <span>Feedback</span>
+              </>
+            )}
+          </NavLink>
         </div>
 
         {/* ===================================================
@@ -755,7 +767,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
           LOGOUT
       ====================================================== */}
 
-      <div className="shrink-0 border-t border-slate-200 bg-white p-3">
+      <div className="shrink-0 border-t border-slate-200 bg-white p-3 dark:border-[#27272c] dark:bg-[#131316]">
         <button
           type="button"
           onClick={() => {
@@ -767,12 +779,16 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
             items-center gap-3
             rounded-xl
             px-4 py-3
-            text-sm
-            font-medium
+            text-sm font-medium
             text-red-600
+            bg-red-50
             transition-colors
-            hover:bg-red-50
-          "
+            hover:bg-red-100
+            cursor-pointer
+            dark:bg-red-500/10
+            dark:text-red-400
+            dark:hover:bg-red-500/20
+        "
         >
           <LogOut className="h-[18px] w-[18px]" />
           <span>Logout</span>

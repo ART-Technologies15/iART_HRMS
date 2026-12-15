@@ -119,11 +119,10 @@ const Pagination = ({ pagination, onPageChange, className = "" }) => {
               key={pageNumber}
               onClick={() => onPageChange(pageNumber)}
               disabled={pageNumber === page}
-              className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-sm font-medium transition-colors ${
-                pageNumber === page
-                  ? "bg-[#183C31] text-white"
-                  : "border border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-sm font-medium transition-colors ${pageNumber === page
+                ? "bg-[#4EA3F7] text-white"
+                : "border border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
             >
               {pageNumber}
             </button>

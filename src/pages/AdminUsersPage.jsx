@@ -410,36 +410,36 @@ const AdminUsersPage = () => {
       ),
     },
     {
-  label: "Active",
-  accessor: "isActive",
-  render: (val, row) => {
-    const isAdminUser = row.role === "admin";
-    const isActive = !!row.isActive;
+      label: "Active",
+      accessor: "isActive",
+      render: (val, row) => {
+        const isAdminUser = row.role === "admin";
+        const isActive = !!row.isActive;
 
-    return (
-      <div onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isActive}
-          disabled={isAdminUser}
-          onClick={() => handleToggleStatus(row._id, isActive)}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200
+        return (
+          <div onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isActive}
+              disabled={isAdminUser}
+              onClick={() => handleToggleStatus(row._id, isActive)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200
             disabled:cursor-not-allowed disabled:opacity-60
             ${isActive ? "bg-emerald-600" : "bg-slate-300"}
             ${isAdminUser ? "cursor-not-allowed" : "cursor-pointer"}
           `}
-        >
-          <span
-            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200
               ${isActive ? "translate-x-[22px]" : "translate-x-0.5"}
             `}
-          />
-        </button>
-      </div>
-    );
-  },
-},
+              />
+            </button>
+          </div>
+        );
+      },
+    },
     {
       label: "Actions",
       accessor: "actions",
@@ -452,7 +452,6 @@ const AdminUsersPage = () => {
             { label: "Edit User", icon: Pencil, onClick: () => setAddUserOpen(row) },
             { label: "View Attendance", icon: CalendarDays, onClick: () => navigate("/user-attendance", { state: { user: row } }) },
             { label: "View Assets", icon: Package, onClick: () => { setSelectedEmployee(row); setEmployeeAssetsOpen(true); } },
-            { label: "Documents", icon: FileText, onClick: () => navigate("/user-attendance", { state: { user: row } }) },
             { label: "View Letters", icon: FileText, onClick: () => openLettersDrawer(row) },
             ...(user?.role === "admin" ? [
               { divider: true },

@@ -86,6 +86,9 @@ const getStoredUserRole = () => {
 };
 
 export const ProjectFormModal = ({ open, mode, project, onClose, onSubmit, managers }) => {
+  const { user } = useAuth();
+  const currentUserId = user?._id || user?.id;
+
   const defaultForm = {
     name: "",
     code: "",
@@ -187,7 +190,7 @@ export const ProjectFormModal = ({ open, mode, project, onClose, onSubmit, manag
     if (!open) return;
     const fetchMembers = async () => {
       try {
-        const res = await getAllUsers({ page: 1, limit: 1000, isActive: true });
+        const res = await getAllUsers({ page: 1, limit: 1000, isActive: true, selfInclude: true });
         if (res?.success) setAllUsers(res.users || []);
       } catch {
         setAllUsers([]);
@@ -394,7 +397,10 @@ export const ProjectFormModal = ({ open, mode, project, onClose, onSubmit, manag
                             className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-slate-50"
                           >
                             <span className="min-w-0">
-                              <span className="block truncate text-sm font-medium text-slate-700">{manager.name}</span>
+                              <span className="block truncate text-sm font-medium text-slate-700">
+                                {manager.name}
+                                {String(manager._id) === String(currentUserId) && " (You)"}
+                              </span>
                               <span className="block truncate text-xs text-slate-500">
                                 {[manager.employeeId, manager.designation, manager.department].filter(Boolean).join(" · ") || manager.role || "Active user"}
                               </span>
@@ -523,7 +529,7 @@ const ProjectsPage = () => {
 
   const fetchManagers = async () => {
     try {
-      const res = await getAllUsers({ page: 1, limit: 1000, isActive: true });
+      const res = await getAllUsers({ page: 1, limit: 1000, isActive: true, selfInclude: true });
       if (res?.success) setManagers(res.users || []);
     } catch {
       // ignore non-critical error

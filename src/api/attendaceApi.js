@@ -34,6 +34,9 @@ export const getPunctualityAPI = async (userId, month, year) => {
   return res.data;
 };
 
+export const getDashboardStatsAPI = async (userId) => (
+  await axiosInstance.get(`/attendance/dashboard-stats/${userId}`)).data;
+
 // Attendance between dates
 export const getUserAttendance = async (userId, startDate, endDate) => {
   const res = await axiosInstance.get(`/attendance/records/${userId}`, {

@@ -1,112 +1,102 @@
-import * as React from "react"
-import { cn } from "cn"
+
+import * as React from "react";
 
 function Card({
-  className,
+  children,
+  className = "",
   size = "default",
+  title,
+  action,
   ...props
 }) {
   return (
     <div
       data-slot="card"
       data-size={size}
-      className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
-        className
-      )}
+      className={`
+        group/card flex flex-col gap-4 overflow-hidden
+        rounded-xl bg-white py-4 text-sm text-slate-800
+        shadow-sm ring-1 ring-slate-200
+        dark:bg-[#18181b] dark:text-zinc-100 dark:ring-[#33333a]
+        ${size === "sm" ? "gap-3 py-3" : ""}
+        ${className}
+      `}
       {...props}
-    />
-  )
+    >
+      {(title || action) && (
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 pb-3 dark:border-[#33333a]">
+          {title && (
+            <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-100">
+              {title}
+            </h3>
+          )}
+          {action}
+        </div>
+      )}
+
+      {children}
+    </div>
+  );
 }
 
-function CardHeader({
-  className,
-  ...props
-}) {
+function CardHeader({ className = "", ...props }) {
   return (
     <div
       data-slot="card-header"
-      className={cn(
-        "group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
-        className
-      )}
+      className={`grid auto-rows-min items-start gap-1 px-4 ${className}`}
       {...props}
     />
-  )
+  );
 }
 
-function CardTitle({
-  className,
-  ...props
-}) {
+function CardTitle({ className = "", ...props }) {
   return (
     <div
       data-slot="card-title"
-      className={cn(
-        "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
-        className
-      )}
+      className={`text-base font-semibold leading-snug ${className}`}
       {...props}
     />
-  )
+  );
 }
 
-function CardDescription({
-  className,
-  ...props
-}) {
+function CardDescription({ className = "", ...props }) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={`text-sm text-slate-500 dark:text-zinc-400 ${className}`}
       {...props}
     />
-  )
+  );
 }
 
-function CardAction({
-  className,
-  ...props
-}) {
+function CardAction({ className = "", ...props }) {
   return (
     <div
       data-slot="card-action"
-      className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        className
-      )}
+      className={`col-start-2 row-span-2 row-start-1 justify-self-end ${className}`}
       {...props}
     />
-  )
+  );
 }
 
-function CardContent({
-  className,
-  ...props
-}) {
+function CardContent({ className = "", ...props }) {
   return (
     <div
       data-slot="card-content"
-      className={cn("px-(--card-spacing)", className)}
+      className={`px-4 ${className}`}
       {...props}
     />
-  )
+  );
 }
 
-function CardFooter({
-  className,
-  ...props
-}) {
+function CardFooter({ className = "", ...props }) {
   return (
     <div
       data-slot="card-footer"
-      className={cn(
-        "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)",
-        className
-      )}
+      className={`flex items-center border-t border-slate-200 bg-slate-50 p-4 dark:border-[#33333a] dark:bg-[#202024] ${className}`}
       {...props}
     />
-  )
+  );
 }
 
 export {
@@ -117,4 +107,6 @@ export {
   CardAction,
   CardDescription,
   CardContent,
-}
+};
+
+export default Card;

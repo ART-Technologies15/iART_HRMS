@@ -11,6 +11,8 @@ import {
     AlertCircle,
     RefreshCw,
     Trash2,
+    LayoutGrid,
+    Columns,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
@@ -155,6 +157,15 @@ const TodoBoard = ({ assignSame }) => {
     const [debouncedSearch, setDebouncedSearch] = useState("");
 
     const [deleteTarget, setDeleteTarget] = useState(null);
+
+    const [viewMode, setViewMode] = useState(
+        () => localStorage.getItem("todoViewMode") || "grid"
+    );
+    const isRow = viewMode === "row";
+
+    useEffect(() => {
+        localStorage.setItem("todoViewMode", viewMode);
+    }, [viewMode]);
 
     const toggleExpanded = (id) =>
         setExpandedTodos((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -363,14 +374,36 @@ const TodoBoard = ({ assignSame }) => {
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={openCreateModal}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-                >
-                    <Plus size={18} />
-                    Add New Task
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                        {[
+                            { id: "grid", label: "Grid", icon: LayoutGrid },
+                            { id: "row", label: "Single row", icon: Columns },
+                        ].map(({ id, label, icon: TabIcon }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => setViewMode(id)}
+                                aria-pressed={viewMode === id}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${viewMode === id
+                                    ? "bg-white text-blue-600 shadow-sm dark:bg-slate-900 dark:text-blue-300"
+                                    : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                                    }`}
+                            >
+                                <TabIcon size={15} />
+                            </button>
+                        ))}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={openCreateModal}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+                    >
+                        <Plus size={18} />
+                        Add New Task
+                    </button>
+                </div>
             </div>
 
             {/* Filters */}
@@ -422,7 +455,12 @@ const TodoBoard = ({ assignSame }) => {
                     <Loader2 className="animate-spin text-blue-600" size={28} />
                 </div>
             ) : (
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pb-2 md:grid-cols-2 2xl:grid-cols-4 2xl:overflow-x-auto">
+                <div
+                    className={`min-h-0 flex-1 gap-4 pb-2 ${isRow
+                        ? "flex snap-x overflow-x-auto"
+                        : "grid grid-cols-1 overflow-y-auto md:grid-cols-2 2xl:grid-cols-4 2xl:overflow-x-auto"
+                        }`}
+                >
                     {columns.map((column) => {
                         const Icon = column.icon;
                         const columnTodos = groupedTodos[column.id] || [];
@@ -432,8 +470,10 @@ const TodoBoard = ({ assignSame }) => {
                                 key={column.id}
                                 onDragOver={(e) => e.preventDefault()}
                                 onDrop={() => handleDrop(column.id)}
-                                className="flex h-[28rem] min-h-0 flex-col rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-950/40 2xl:h-full"
-                            >
+                                className={`flex min-h-0 flex-col rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-950/40 2xl:h-full ${isRow
+                                        ? "h-[70vh] min-h-[28rem] w-[85%] shrink-0 snap-start sm:w-72 xl:w-auto xl:min-w-64 xl:flex-1"
+                                        : "h-[28rem]"
+                                    }`}                            >
                                 <div
                                     className={`mb-3 flex shrink-0 items-center justify-between rounded-lg px-3 py-2.5 ${column.header}`}
                                 >
