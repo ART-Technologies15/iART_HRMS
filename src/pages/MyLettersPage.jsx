@@ -114,8 +114,8 @@ const MyLettersPage = () => {
       render: (value) => (
         <span
           className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium capitalize ${value === "active"
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-slate-100 text-slate-600"
+            ? "bg-emerald-50 text-emerald-700"
+            : "bg-slate-100 text-slate-600"
             }`}
         >
           {value || "active"}
@@ -160,7 +160,7 @@ const MyLettersPage = () => {
           <a
             href={fileUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener,noreferrer"
             className="inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:underline"
           >
             <Download size={15} /> Open PDF

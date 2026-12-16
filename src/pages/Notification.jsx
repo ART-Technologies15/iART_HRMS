@@ -168,14 +168,16 @@ const Notifications = () => {
             accessor: "body",
             render: (value, row) => {
                 const expanded = expandedRows[row._id];
-                const shouldShowToggle = value && value.length > 120;
+                const formatted = (value || "").replace(/\\n/g, "\n");
+                const shouldShowToggle =
+                    formatted.length > 120 || formatted.split(/\r?\n/).length > 2;
 
                 return (
-                    <div className="max-w-[350px] whitespace-normal break-words">
-                        <span title={value}>
+                    <div className="max-w-[350px] whitespace-pre-line break-words">
+                        <span title={formatted}>
                             {expanded || !shouldShowToggle
-                                ? value
-                                : `${value.slice(0, 120)}...`}
+                                ? formatted
+                                : `${formatted.slice(0, 120)}...`}
                         </span>
 
                         {shouldShowToggle && (

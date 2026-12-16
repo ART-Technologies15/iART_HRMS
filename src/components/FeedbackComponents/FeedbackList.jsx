@@ -23,6 +23,7 @@ import ConfirmationModal from "../../reusableComponents/ConfirmationModal";
 
 import FeedbackModal, { FEEDBACK_CHANGED } from "./FeedbackModal";
 import FeedbackButton from "./FeedbackButton";
+import FeedbackComments from "./FeedbackComments";
 
 const errorText = (err, fallback) => err?.response?.data?.message || fallback;
 
@@ -169,6 +170,8 @@ const FeedbackCard = ({ item, isAdmin, busy, onReact, onEdit, onRemove }) => {
           </span>
         </div>
       </div>
+
+      <FeedbackComments item={item} />
     </article>
   );
 };

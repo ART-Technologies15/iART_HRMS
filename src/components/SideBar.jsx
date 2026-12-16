@@ -232,18 +232,6 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
               </>
             )}
           </NavLink>
-          <NavLink
-            to="/feedback"
-            onClick={() => setSidebarOpen(false)}
-            className={linkClasses}
-          >
-            {({ isActive }) => (
-              <>
-                <LayoutDashboard className={iconClasses({ isActive })} />
-                <span>Feedback</span>
-              </>
-            )}
-          </NavLink>
         </div>
 
         {/* ===================================================
@@ -735,6 +723,28 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
             )}
           </>
         )}
+
+        {/* ===================================================
+            Feedback & Suggestions
+        ==================================================== */}
+
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <p className="px-6 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Feedback & Suggestions
+          </p>
+          <NavLink
+            to="/feedback"
+            onClick={() => setSidebarOpen(false)}
+            className={linkClasses}
+          >
+            {({ isActive }) => (
+              <>
+                <LayoutDashboard className={iconClasses({ isActive })} />
+                <span>Feedback</span>
+              </>
+            )}
+          </NavLink>
+        </div>
 
         {/* ===================================================
             ACCOUNT

@@ -515,24 +515,199 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Cancel */
-.btn-secondary:not(:disabled):hover {
-  background-color: #f1f5f9;
-  border-color: #cbd5e1;
-}
+/* ------------------------------------------------------------------ */
+/* Buttons: primary | secondary | danger | ghost | green | light       */
+/* Used by reusableComponents/Button.jsx (sizes come from the component) */
+/* Replace your existing .btn-secondary / .btn-danger / .btn-green      */
+/* rules with this whole block.                                         */
+/* Inside @layer components, so a className passed to <Button> (for     */
+/* example w-full or mr-2) can still override these.                    */
+/* ------------------------------------------------------------------ */
+@layer components {
 
-.dark .btn-secondary:not(:disabled):hover {
-  background-color: #1e1e23;
-  border-color: #33333a;
-}
+  /* Shared base */
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-ghost,
+  .btn-green,
+  .btn-light {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease,
+      box-shadow 180ms ease;
+  }
 
-/* Submit anonymously / Save changes */
-.btn-green:not(:disabled):hover {
-  background-color: #3b8fe0;
-  color: #ffffff;
-}
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible,
+  .btn-danger:focus-visible,
+  .btn-ghost:focus-visible,
+  .btn-green:focus-visible,
+  .btn-light:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #38bdf8;
+  }
 
-.dark .btn-green:not(:disabled):hover {
-  background-color: #0ea5e9;
-  color: #ffffff;
+  .dark .btn-primary:focus-visible,
+  .dark .btn-secondary:focus-visible,
+  .dark .btn-danger:focus-visible,
+  .dark .btn-ghost:focus-visible,
+  .dark .btn-green:focus-visible,
+  .dark .btn-light:focus-visible {
+    box-shadow: 0 0 0 2px #09090b, 0 0 0 4px #38bdf8;
+  }
+
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-danger:disabled,
+  .btn-ghost:disabled,
+  .btn-green:disabled,
+  .btn-light:disabled {
+    opacity: 0.6;
+  }
+
+  /* ---- Primary: main action ---- */
+  .btn-primary {
+    background-color: #0a7af5;
+    border-color: #0a7af5;
+    color: #ffffff;
+  }
+
+  .btn-primary:not(:disabled):hover {
+    background-color: #0b6ee3;
+    border-color: #0b6ee3;
+  }
+
+  .dark .btn-primary {
+    background-color: #0284c7;
+    border-color: #0284c7;
+  }
+
+  .dark .btn-primary:not(:disabled):hover {
+    background-color: #0ea5e9;
+    border-color: #0ea5e9;
+  }
+
+  /* ---- Secondary: Cancel, Close ---- */
+  .btn-secondary {
+    background-color: #ffffff;
+    border-color: #e2e8f0;
+    color: #334155;
+  }
+
+  .btn-secondary:not(:disabled):hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  .dark .btn-secondary {
+    background-color: #131316;
+    border-color: #33333a;
+    color: #d4d4d8;
+  }
+
+  .dark .btn-secondary:not(:disabled):hover {
+    background-color: #1e1e23;
+    border-color: #33333a;
+  }
+
+  /* ---- Danger: destructive actions ---- */
+  .btn-danger {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+  }
+
+  .btn-danger:not(:disabled):hover {
+    background-color: #b91c1c;
+    border-color: #b91c1c;
+  }
+
+  .dark .btn-danger {
+    background-color: #dc2626;
+    border-color: #dc2626;
+  }
+
+  .dark .btn-danger:not(:disabled):hover {
+    background-color: #ef4444;
+    border-color: #ef4444;
+  }
+
+  /* ---- Ghost: no background until hovered ---- */
+  .btn-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: #475569;
+  }
+
+  .btn-ghost:not(:disabled):hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
+  .dark .btn-ghost {
+    color: #d4d4d8;
+  }
+
+  .dark .btn-ghost:not(:disabled):hover {
+    background-color: #1e1e23;
+    color: #fafafa;
+  }
+
+  /* ---- Green: the modal submit (kept blue to match the HRMS theme) ---- */
+  .btn-green {
+    background-color: #4ea3f7;
+    border-color: #4ea3f7;
+    color: #ffffff;
+  }
+
+  .btn-green:not(:disabled):hover {
+    background-color: #3b8fe0;
+    border-color: #3b8fe0;
+    color: #ffffff;
+  }
+
+  .dark .btn-green {
+    background-color: #0284c7;
+    border-color: #0284c7;
+  }
+
+  .dark .btn-green:not(:disabled):hover {
+    background-color: #0ea5e9;
+    border-color: #0ea5e9;
+    color: #ffffff;
+  }
+
+  /* ---- Light: soft grey fill, for secondary actions in a toolbar ---- */
+  .btn-light {
+    background-color: #f1f5f9;
+    border-color: #f1f5f9;
+    color: #334155;
+  }
+
+  .btn-light:not(:disabled):hover {
+    background-color: #e2e8f0;
+    border-color: #e2e8f0;
+  }
+
+  .dark .btn-light {
+    background-color: #1b1b1f;
+    border-color: #1b1b1f;
+    color: #d4d4d8;
+  }
+
+  .dark .btn-light:not(:disabled):hover {
+    background-color: #232328;
+    border-color: #232328;
+  }
 }

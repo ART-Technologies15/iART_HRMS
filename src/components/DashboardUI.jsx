@@ -197,7 +197,9 @@ export const StatCard = ({
 export const AnnouncementItem = ({ notification }) => {
     const [open, setOpen] = useState(false);
     const accent = notification.color || "#3B82F6";
-    const isLong = (notification.body?.length || 0) > 120;
+    const formattedBody = (notification.body || "").replace(/\\n/g, "\n");
+    const isLong =
+        formattedBody.length > 120 || formattedBody.split(/\r?\n/).length > 2;
 
     return (
         <li
@@ -215,10 +217,10 @@ export const AnnouncementItem = ({ notification }) => {
             </div>
 
             <p
-                className={`mt-1.5 text-sm leading-relaxed text-slate-600 ${open ? "" : "line-clamp-2"
+                className={`mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed text-slate-600 ${open ? "" : "line-clamp-2"
                     }`}
             >
-                {notification.body}
+                {formattedBody}
             </p>
 
             {isLong && (
