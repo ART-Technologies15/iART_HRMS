@@ -1,5 +1,6 @@
 import express from "express";
 import { protect } from "../middleware/authMiddleware.js"; // use your auth middleware
+import { feedbackWriteLimiter } from "../middleware/rateLimiter.js";
 import {
     createFeedback,
     getFeedback,
@@ -16,13 +17,13 @@ const router = express.Router();
 
 router.use(protect);
 
-router.route("/").get(getFeedback).post(createFeedback);
-router.put("/:id/reaction", reactToFeedback);
-router.put("/:id", updateFeedback);
-router.delete("/:id", removeFeedback);
+router.route("/").get(getFeedback).post(feedbackWriteLimiter, createFeedback);
+router.put("/:id/reaction", feedbackWriteLimiter, reactToFeedback);
+router.put("/:id", feedbackWriteLimiter, updateFeedback);
+router.delete("/:id", feedbackWriteLimiter, removeFeedback);
 
-router.route("/:id/comments").get(getComments).post(addComment);
-router.delete("/:id/comments/:commentId", removeComment);
-router.put("/:id/comments/:commentId/reaction", reactToComment);
+router.route("/:id/comments").get(getComments).post(feedbackWriteLimiter, addComment);
+router.delete("/:id/comments/:commentId", feedbackWriteLimiter, removeComment);
+router.put("/:id/comments/:commentId/reaction", feedbackWriteLimiter, reactToComment);
 
 export default router;

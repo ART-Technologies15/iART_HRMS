@@ -9,6 +9,7 @@ Backend API for a company attendance portal providing role-based authentication,
 - Calendar month management and auto weekend generation
 - Automated cron job for leave calculations
 - Email broadcasting via SMTP
+- Configurable tiered API rate limiting
 
 ## Tech stack
 - Node.js (ES modules)
@@ -48,6 +49,15 @@ The API listens on `process.env.PORT_KEY` or port `5000` by default.
 - `MAIL_PROVIDER` — optional mail provider identifier
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` — SMTP settings
 - `MAIL_FROM` — default email `from` address
+
+### Optional rate-limiting environment variables
+- `RATE_LIMIT_ENABLED` — set to `"false"` to disable all rate limiters (enabled by default)
+- `TRUST_PROXY` — Express `trust proxy` setting (e.g., `1` behind a single reverse proxy)
+- `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` — global `/api` limiter (defaults: `900000` ms / `500` requests per IP)
+- `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX` — `/api/auth/login` failed-attempt limiter (defaults: `900000` ms / `10` failed attempts per IP)
+- `PUBLIC_FORM_RATE_LIMIT_WINDOW_MS`, `PUBLIC_FORM_RATE_LIMIT_MAX` — public website form/upload limiter (defaults: `3600000` ms / `10` requests per IP)
+- `MAIL_RATE_LIMIT_WINDOW_MS`, `MAIL_RATE_LIMIT_MAX` — `/api/mail/broadcast` limiter (defaults: `900000` ms / `10` requests per user)
+- `FEEDBACK_RATE_LIMIT_WINDOW_MS`, `FEEDBACK_RATE_LIMIT_MAX` — `/api/feedback` write limiter (defaults: `900000` ms / `30` requests per user)
 
 Example `.env` (do NOT commit credentials):
 

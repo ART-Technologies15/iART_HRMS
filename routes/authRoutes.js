@@ -33,6 +33,7 @@ import {
     updateLetterStatus
 } from "../controller/authController.js";
 import { protect, protectAdminHr } from "../middleware/authMiddleware.js";
+import { authLimiter, publicFormLimiter } from "../middleware/rateLimiter.js";
 import multer from "multer";
 
 const router = express.Router();
@@ -59,7 +60,7 @@ const uploadLetter = upload.fields([
 ]);
 
 router.post("/register", protect, uploadFields, register);
-router.post("/login", login);
+router.post("/login", authLimiter, login);
 router.get("/getAllUsers", protect, getAllUsers);
 router.get("/getAllUsersPhoneBook", protect, getAllUsersPhoneBook);
 router.get("/getProfile", protect, getProfile);
@@ -89,11 +90,11 @@ router.patch("/letter/:id/status", protectAdminHr, updateLetterStatus);
 router.get("/assign-letter", protect, getSelfLetters);
 
 // ********************************************************WEBISTE API's ROUTES**********************************************************************
-router.post("/contact-us", websiteContactUs);
-router.post("/training-submit", uploadFields, websiteTrainingSubmit);
+router.post("/contact-us", publicFormLimiter, websiteContactUs);
+router.post("/training-submit", publicFormLimiter, uploadFields, websiteTrainingSubmit);
 router.get("/career", getOpportunities);
 router.get("/career/:id", getOpportunitiesDetails);
-router.post("/career/apply", uploadResume, applyForCareer);
+router.post("/career/apply", publicFormLimiter, uploadResume, applyForCareer);
 
 
 export default router;

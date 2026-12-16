@@ -14,14 +14,31 @@ import clientAddressBookRoutes from "./routes/clientAddressBook.routes.js";
 import feedbackRoutes from "./routes/feedback.routes.js";
 import cors from "cors";
 import morgan from "morgan";
+import { apiLimiter } from "./middleware/rateLimiter.js";
 
 dotenv.config();
 connectDB();
 
 const app = express();
+
+if (process.env.TRUST_PROXY !== undefined) {
+  const rawTrustProxy = process.env.TRUST_PROXY.trim();
+  const numericHops = Number(rawTrustProxy);
+  const trustProxyValue =
+    rawTrustProxy !== "" && Number.isInteger(numericHops)
+      ? numericHops
+      : rawTrustProxy === "true"
+        ? 1
+        : rawTrustProxy === "false"
+          ? false
+          : rawTrustProxy;
+  app.set("trust proxy", trustProxyValue);
+}
+
 // app.use(morgan("common"));
 app.use(cors());
 app.use(express.json());
+app.use("/api", apiLimiter);
 
 import "./cron/leaveCalculator.js";
 import "./cron/Attendanceremindercron.js";
