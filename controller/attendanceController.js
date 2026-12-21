@@ -1047,6 +1047,7 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
       "Half Day",
       "Absent",
       "Holiday",
+      "Leave",
     ];
 
     if (status && !allowedStatuses.includes(status)) {
@@ -1068,6 +1069,7 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
 
     // Holiday check
     const dayStart = targetDate.clone().startOf("day").toDate();
+    const dayEnd = targetDate.clone().endOf("day").toDate();
 
     const isHoliday = await isNonWorkingDay(dayStart);
 
@@ -1083,10 +1085,25 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
 
     const userIds = users.map((u) => u._id);
 
-    // Fetch attendance
-    const attendanceDocs = await Attendance.find({
-      userId: { $in: userIds },
-    }).lean();
+    const todayKey = nowIST.format("YYYY-MM-DD");
+    const targetDateKey = targetDate.format("YYYY-MM-DD");
+
+    // Fetch attendance and active leaves (pending/approved) in parallel
+    const [attendanceDocs, leaves] = await Promise.all([
+      Attendance.find({
+        userId: { $in: userIds },
+      }).lean(),
+      Leave.find({
+        userId: { $in: userIds },
+        status: { $in: ["pending", "approved"] },
+        "leaveDays.date": {
+          $gte: dayStart,
+          $lte: dayEnd,
+        },
+      })
+        .select("userId leaveDays.date")
+        .lean(),
+    ]);
 
     const attMap = new Map();
 
@@ -1102,38 +1119,42 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
       });
     });
 
+    const leaveUserSet = new Set();
+
+    leaves.forEach((leave) => {
+      const hasTargetDay = leave.leaveDays?.some(
+        (d) =>
+          moment(d.date).utcOffset("+05:30").format("YYYY-MM-DD") ===
+          targetDateKey
+      );
+      if (hasTargetDay) {
+        leaveUserSet.add(String(leave.userId));
+      }
+    });
+
     // Attendance thresholds
     const FOUR_HOURS = 4 * 60 * 60;
     const SIX_HOURS = 6 * 60 * 60;
-
-    const todayKey = nowIST.format("YYYY-MM-DD");
-    const targetDateKey = targetDate.format("YYYY-MM-DD");
 
     // Calculate attendance for all employees
     let data = users.map((user) => {
       const record = attMap.get(String(user._id));
 
       let attendanceStatus = "Absent";
+      let totalSeconds = 0;
 
       // HOLIDAY
       if (isHoliday) {
         attendanceStatus = "Holiday";
       }
 
-      // NO ATTENDANCE
-      else if (!record?.punchIn) {
-        attendanceStatus = "Absent";
-      }
-
-      // ATTENDANCE AVAILABLE
-      else {
+      // ATTENDANCE AVAILABLE (takes priority even if user added a leave)
+      else if (record?.punchIn) {
         const punchIn = new Date(record.punchIn);
 
         const punchOut = record.punchOut
           ? new Date(record.punchOut)
           : null;
-
-        let totalSeconds = 0;
 
         if (punchOut) {
           totalSeconds =
@@ -1161,6 +1182,11 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
         }
       }
 
+      // LEAVE (when no punch-in exists for the date)
+      else if (leaveUserSet.has(String(user._id))) {
+        attendanceStatus = "Leave";
+      }
+
       // SAME RESPONSE STRUCTURE FOR ALL STATUSES
       return {
         userId: user._id,
@@ -1168,6 +1194,8 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
         role: user.role,
         employeeId: user.employeeId || "",
         status: attendanceStatus,
+        totalHours: totalSeconds,
+        totalWorkingHours: Number((totalSeconds / 3600).toFixed(2)),
       };
     });
 
@@ -1189,6 +1217,25 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
         (item) => item.status === status
       );
     }
+
+    // Sort by highest working hours first, then status & name for deterministic pagination
+    const statusRank = {
+      Present: 0,
+      "Half Day": 1,
+      Leave: 2,
+      Absent: 3,
+      Holiday: 4,
+    };
+
+    data.sort((a, b) => {
+      if (b.totalHours !== a.totalHours) {
+        return b.totalHours - a.totalHours;
+      }
+      const rankDiff =
+        (statusRank[a.status] ?? 99) - (statusRank[b.status] ?? 99);
+      if (rankDiff !== 0) return rankDiff;
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
 
     // Total after filters, before pagination
     const total = data.length;
