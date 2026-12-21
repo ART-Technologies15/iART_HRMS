@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarOff, RefreshCw, Search, Users } from "lucide-react";
+import { CalendarOff, Clock, RefreshCw, Users } from "lucide-react";
 import { EmptyState, Panel } from "./DashboardUI";
 import { getColleaguesAttendanceByDate } from "../api/attendaceApi";
 import { getErrorMessage } from "../helper/apiError";
@@ -15,6 +15,7 @@ const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   { value: "Present", label: "Present" },
   { value: "Half Day", label: "Half Day" },
+  { value: "Leave", label: "Leave" },
   { value: "Absent", label: "Absent" },
   { value: "Holiday", label: "Holiday" },
 ];
@@ -24,10 +25,12 @@ const STATUS_STYLES = {
     "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
   "Half Day":
     "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  Leave:
+    "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
   Absent:
     "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
   Holiday:
-    "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
+    "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
 };
 
 const AVATAR_PALETTE = [
@@ -53,10 +56,27 @@ const getAvatarClass = (id = "") => {
   return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 };
 
+const fmtDuration = (seconds = 0) => {
+  const s = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}h ${m}m`;
+};
+
+const formatWorkingSummary = (totalHours, totalWorkingHours) => {
+  const sec = Number(totalHours) || 0;
+  const hrs = Number(totalWorkingHours);
+  const durationText = fmtDuration(sec);
+  if (Number.isFinite(hrs) && hrs > 0) {
+    return `${durationText} (${hrs.toFixed(2)} hrs)`;
+  }
+  return durationText;
+};
+
 const todayLocalIso = () => new Date().toLocaleDateString("en-CA");
 
 const ColleaguesAttendancePanel = ({ refreshTrigger }) => {
-  const [date, setDate] = useState(todayLocalIso);
+  const [date] = useState(todayLocalIso);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -130,11 +150,6 @@ const ColleaguesAttendancePanel = ({ refreshTrigger }) => {
     fetchAttendance();
   }, [fetchAttendance, refreshTrigger]);
 
-  const handleDateChange = (e) => {
-    setDate(e.target.value || todayLocalIso());
-    setPage(1);
-  };
-
   const handleStatusChange = (e) => {
     setStatusFilter(e?.target?.value ?? "");
     setPage(1);
@@ -185,13 +200,6 @@ const ColleaguesAttendancePanel = ({ refreshTrigger }) => {
           placeholder="All statuses"
           aria-label="Filter by status"
         />
-        {/* <Input
-          type="date"
-          value={date}
-          max={todayLocalIso()}
-          onChange={handleDateChange}
-          aria-label="Select attendance date"
-        /> */}
       </div>
 
       {/* Holiday Notice */}
@@ -218,16 +226,22 @@ const ColleaguesAttendancePanel = ({ refreshTrigger }) => {
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-[#33333a] dark:bg-[#18181b]"
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-[#33333a] dark:bg-[#18181b]"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
-                <div className="space-y-1.5">
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-3 w-24" />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
                 </div>
+                <Skeleton className="h-6 w-16 rounded-full" />
               </div>
-              <Skeleton className="h-6 w-16 rounded-full" />
+              <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 dark:border-[#33333a]">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-24" />
+              </div>
             </div>
           ))}
         </div>
@@ -244,40 +258,55 @@ const ColleaguesAttendancePanel = ({ refreshTrigger }) => {
               return (
                 <div
                   key={person.userId}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-slate-300 dark:border-[#33333a] dark:bg-[#18181b] dark:hover:border-zinc-600"
+                  className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-slate-300 dark:border-[#33333a] dark:bg-[#18181b] dark:hover:border-zinc-600"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarClass(
-                        person.userId
-                      )}`}
-                    >
-                      {getInitials(person.name)}
+                  <div className="flex w-full items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarClass(
+                          person.userId
+                        )}`}
+                      >
+                        {getInitials(person.name)}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                          {person.name || "—"}
+                        </p>
+                        <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
+                          {[
+                            person.employeeId,
+                            person.role
+                              ? person.role.charAt(0).toUpperCase() +
+                                person.role.slice(1)
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                        {person.name || "—"}
-                      </p>
-                      <p className="truncate text-xs text-slate-500 dark:text-zinc-400">
-                        {[
-                          person.employeeId,
-                          person.role
-                            ? person.role.charAt(0).toUpperCase() +
-                            person.role.slice(1)
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "—"}
-                      </p>
-                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}
+                    >
+                      {person.status || "—"}
+                    </span>
                   </div>
 
-                  <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}
-                  >
-                    {person.status || "—"}
-                  </span>
+                  <div className="flex w-full items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500 dark:border-[#33333a] dark:text-zinc-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock size={12} className="shrink-0" />
+                      Working Hours
+                    </span>
+                    <span className="font-medium text-slate-700 dark:text-zinc-200">
+                      {formatWorkingSummary(
+                        person.totalHours,
+                        person.totalWorkingHours
+                      )}
+                    </span>
+                  </div>
                 </div>
               );
             })}
