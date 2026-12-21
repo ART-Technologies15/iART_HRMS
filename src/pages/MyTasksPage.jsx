@@ -1,248 +1,500 @@
-import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Search, FolderKanban, CheckCircle2, Clock3, ClipboardList } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import CustomTable from "../components/CustomTable";
-import ProjectTaskModal from "../components/ProjectTaskModal";
-import UpdateMyTaskStatusModal from "../components/UpdateMyTaskStatusModal";
-import { getMyProjects, getMyTasks, updateMyTaskStatus } from "../api/projectApi";
+import {
+  deleteProject,
+  deleteTask,
+  getProjectById,
+  toggleTaskComplete,
+  updateTaskStatus,
+} from "../api/projectApi";
 import { useAuth } from "../context/AuthContext";
-
-const STATUS_STYLES = {
-  todo: "bg-slate-100 text-slate-700",
-  in_progress: "bg-blue-100 text-blue-700",
-  in_review: "bg-violet-100 text-violet-700",
-  blocked: "bg-rose-100 text-rose-700",
-  done: "bg-emerald-100 text-emerald-700",
-  cancelled: "bg-gray-200 text-gray-700",
-};
-
-const PRIORITY_STYLES = {
-  low: "bg-emerald-100 text-emerald-700",
-  medium: "bg-amber-100 text-amber-700",
-  high: "bg-orange-100 text-orange-700",
-  critical: "bg-red-100 text-red-700",
-};
-
-const StatusBadge = ({ value }) => (
-  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${STATUS_STYLES[value] || "bg-slate-100 text-slate-700"}`}>
-    {value?.replace(/_/g, " ") || "-"}
-  </span>
-);
-
-const PriorityBadge = ({ value }) => (
-  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${PRIORITY_STYLES[value] || "bg-slate-100 text-slate-700"}`}>
-    {value || "-"}
-  </span>
-);
-
-const formatDate = (value) => {
-  if (!value) return "-";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-};
+import { useMyTaskProjects } from "../hooks/useMyTaskProjects";
+import { useMyTasks } from "../hooks/useMyTasks";
+import { useProjectStatuses } from "../hooks/useProjectStatuses";
+import { useTaskFilters } from "../hooks/useTaskFilters";
+import { getErrorMessage } from "../helper/apiError";
+import { normalizeStatus } from "../constants/taskConstants";
+import MyTasksHeader from "../components/myTasks/MyTasksHeader";
+import TaskFilterBar from "../components/myTasks/TaskFilterBar";
+import TaskSummaryStrip from "../components/myTasks/TaskSummaryStrip";
+import ProjectContextBar from "../components/myTasks/ProjectContextBar";
+import TaskListView from "../components/myTasks/TaskListView";
+import TaskBoardView from "../components/myTasks/TaskBoardView";
+import TaskDrawer from "../components/myTasks/TaskDrawer";
+import TaskFormModal from "../components/myTasks/TaskFormModal";
+import ManageStatusesModal from "../components/myTasks/ManageStatusesModal";
+import ProjectFormModal from "../components/myTasks/ProjectFormModal";
+import ProjectMembersModal from "../components/myTasks/ProjectMembersModal";
+import Pagination from "../reusableComponents/Pagination";
+import ConfirmationModal from "../reusableComponents/ConfirmationModal";
+import Button from "../reusableComponents/Button";
 
 const MyTasksPage = () => {
   const { user } = useAuth();
-  const [tasks, setTasks] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [projectsLoading, setProjectsLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [selectedTaskId, setSelectedTaskId] = useState(null);
-  const [statusModal, setStatusModal] = useState({ open: false, task: null });
+  const isAdminOrHr = user?.role === "admin" || user?.role === "hr";
 
-  const fetchTasks = async () => {
-    try {
-      setLoading(true);
-      const res = await getMyTasks({ status });
-      if (res?.success) {
-        const list = Array.isArray(res.data) ? res.data : [];
-        const filtered = list.filter((task) => {
-          const q = search.toLowerCase();
-          return !q || `${task.title || ""} ${task.project?.name || ""} ${task.project?.code || ""}`.toLowerCase().includes(q);
-        });
-        setTasks(filtered);
-      } else {
-        toast.error(res?.message || "Unable to load tasks");
-        setTasks([]);
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to load tasks");
-      setTasks([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { filters, updateFilters, clearFilters } = useTaskFilters();
+  const {
+    projects,
+    loading: projectsLoading,
+    refetch: refetchProjects,
+  } = useMyTaskProjects();
 
-  const fetchProjects = async () => {
-    try {
-      setProjectsLoading(true);
-      const res = await getMyProjects();
-      if (res?.success) {
-        setProjects(Array.isArray(res.data) ? res.data : []);
-      } else {
-        toast.error(res?.message || "Unable to load projects");
-        setProjects([]);
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to load projects");
-      setProjects([]);
-    } finally {
-      setProjectsLoading(false);
+  const {
+    tasks,
+    total,
+    pages,
+    page,
+    limit,
+    summary,
+    meta,
+    loading,
+    error,
+    refetch: refetchTasks,
+    patchTask,
+    removeTask,
+    getStatusesForProject,
+    invalidateProjectStatusCache,
+  } = useMyTasks(filters);
+
+  const {
+    activeStatuses,
+    canManage: canManageStatuses,
+  } = useProjectStatuses(filters.project, {
+    enabled: Boolean(filters.project),
+  });
+
+  const [projectDetail, setProjectDetail] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [drawerRefreshToken, setDrawerRefreshToken] = useState(0);
+  const [statusesModalOpen, setStatusesModalOpen] = useState(false);
+  const [projectModal, setProjectModal] = useState({
+    open: false,
+    mode: "create",
+    project: null,
+  });
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [archiveProjectTarget, setArchiveProjectTarget] = useState(null);
+  const [archivingProject, setArchivingProject] = useState(false);
+  const [taskModal, setTaskModal] = useState({
+    open: false,
+    mode: "create",
+    task: null,
+    parentTask: null,
+    hideParentSelect: false,
+  });
+
+  const loadProjectDetail = useCallback(async () => {
+    if (!filters.project) {
+      setProjectDetail(null);
+      return;
     }
-  };
+    try {
+      const res = await getProjectById(filters.project);
+      if (res?.success) {
+        setProjectDetail(res.data || null);
+      }
+    } catch {
+      setProjectDetail(null);
+    }
+  }, [filters.project]);
 
   useEffect(() => {
-    if (user) fetchTasks();
-  }, [status, search, user]);
+    loadProjectDetail();
+  }, [loadProjectDetail]);
 
-  useEffect(() => {
-    if (user) fetchProjects();
-  }, [user]);
+  const selectedProject = projects.find(
+    (p) => String(p._id) === String(filters.project),
+  );
 
-  const handleUpdateMyTaskStatus = async (payload) => {
-    if (!statusModal.task) return;
+  const silentRefreshCounts = useCallback(() => {
+    refetchTasks({ silent: true });
+    refetchProjects({ silent: true });
+  }, [refetchTasks, refetchProjects]);
+
+  const handleRefresh = useCallback(() => {
+    refetchTasks();
+    refetchProjects({ silent: true });
+  }, [refetchTasks, refetchProjects]);
+
+  const handleOpenTask = useCallback(
+    (task) => {
+      if (task?._id) updateFilters({ task: task._id });
+    },
+    [updateFilters],
+  );
+
+  const handleToggleComplete = useCallback(
+    async (task) => {
+      if (!task?._id || !task?.permissions?.canChangeStatus) return;
+
+      const prevStatus = task.status;
+      const current = normalizeStatus(prevStatus);
+      const isDone = current.kind === "done";
+      const optimisticStatus = isDone
+        ? { key: "pending", label: "Pending", color: "#0ea5e9", kind: "open" }
+        : { key: "complete", label: "Complete", color: "#10b981", kind: "done" };
+
+      patchTask(task._id, {
+        status: optimisticStatus,
+        completedAt: isDone ? null : new Date().toISOString(),
+      });
+
+      try {
+        const res = await toggleTaskComplete(task._id);
+        if (res?.success) {
+          const nextStatus = res.data?.status || optimisticStatus;
+          patchTask(task._id, {
+            ...(res.data?.task || {}),
+            status: nextStatus,
+          });
+          toast.success(
+            nextStatus.kind === "done" ? "Task completed" : "Task reopened",
+          );
+          silentRefreshCounts();
+        } else {
+          patchTask(task._id, { status: prevStatus, completedAt: task.completedAt });
+          toast.error(res?.message || "Unable to update task status");
+        }
+      } catch (err) {
+        patchTask(task._id, { status: prevStatus, completedAt: task.completedAt });
+        toast.error(getErrorMessage(err, "Unable to update task status"));
+      }
+    },
+    [patchTask, silentRefreshCounts],
+  );
+
+  const handleStatusChange = useCallback(
+    async (task, nextStatus) => {
+      if (!task?._id || !nextStatus?.key) return;
+      if (normalizeStatus(task.status).key === nextStatus.key) return;
+
+      const prevStatus = task.status;
+      const optimisticStatus = {
+        key: nextStatus.key,
+        label: nextStatus.label,
+        color: nextStatus.color,
+        kind: nextStatus.kind,
+      };
+
+      patchTask(task._id, { status: optimisticStatus });
+
+      try {
+        const res = await updateTaskStatus(task._id, { status: nextStatus.key });
+        if (res?.success) {
+          patchTask(task._id, {
+            ...(res.data?.task || {}),
+            status: res.data?.status || optimisticStatus,
+          });
+          toast.success(`Moved to ${nextStatus.label}`);
+          silentRefreshCounts();
+        } else {
+          patchTask(task._id, { status: prevStatus });
+          toast.error(res?.message || "Unable to update status");
+        }
+      } catch (err) {
+        patchTask(task._id, { status: prevStatus });
+        toast.error(getErrorMessage(err, "Unable to update status"));
+      }
+    },
+    [patchTask, silentRefreshCounts],
+  );
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget?._id) return;
+    setDeleting(true);
     try {
-      const res = await updateMyTaskStatus(statusModal.task._id, payload);
+      const res = await deleteTask(deleteTarget._id);
       if (res?.success) {
-        toast.success("Task status updated");
-        setStatusModal({ open: false, task: null });
-        fetchTasks();
+        const deletedId = deleteTarget._id;
+        removeTask(deletedId);
+        toast.success("Task archived");
+        setDeleteTarget(null);
+        if (filters.task === deletedId) {
+          updateFilters({ task: "" });
+        }
+        silentRefreshCounts();
       } else {
-        toast.error(res?.message || "Status update failed");
+        toast.error(res?.message || "Unable to archive task");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Status update failed");
+      toast.error(getErrorMessage(err, "Unable to archive task"));
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const columns = [
-    {
-      label: "Task",
-      accessor: "title",
-      render: (_, row) => (
-        <div className="min-w-[220px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-slate-800">{row.title}</p>
-            {row.parentTask && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">Subtask</span>}
-          </div>
-          <Link to={`/projects/${row.project?._id || row.projectId}`} className="text-xs text-blue-600 hover:underline" onClick={(event) => event.stopPropagation()}>
-            View project: {row.project?.name || "-"}
-          </Link>
-        </div>
-      ),
-    },
-    {
-      label: "Project",
-      accessor: "project",
-      render: (value) => <span className="text-sm text-slate-700">{value?.code || "-"}</span>,
-    },
-    {
-      label: "Due Date",
-      accessor: "dueDate",
-      render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span>,
-    },
-    {
-      label: "Priority",
-      accessor: "priority",
-      render: (value) => <PriorityBadge value={value} />,
-    },
-    {
-      label: "Task Status",
-      accessor: "status",
-      render: (value) => <StatusBadge value={value} />,
-    },
-    {
-      label: "My Status",
-      accessor: "myStatus",
-      render: (value, row) => {
-        const assignment = row.assignments?.find((item) => (item.user?._id || item.user) === user?._id);
-        return <StatusBadge value={value || assignment?.status || "todo"} />;
-      },
-    },
-    {
-      label: "Progress",
-      accessor: "myProgress",
-      render: (value) => <span className="text-sm text-slate-700">{value ?? 0}%</span>,
-    },
-    {
-      label: "Action",
-      accessor: "_id",
-      render: (_, row) => (
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setSelectedTaskId(row._id)} className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">View</button>
-          <button type="button" onClick={() => setStatusModal({ open: true, task: row })} className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-700 hover:bg-blue-100">Update</button>
-        </div>
-      ),
-    },
-  ];
+  const handleConfirmArchiveProject = async () => {
+    if (!archiveProjectTarget?._id) return;
+    setArchivingProject(true);
+    try {
+      const res = await deleteProject(archiveProjectTarget._id);
+      if (res?.success) {
+        toast.success("Project archived");
+        setArchiveProjectTarget(null);
+        updateFilters({ project: "" });
+        refetchProjects();
+      } else {
+        toast.error(res?.message || "Unable to archive project");
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Unable to archive project"));
+    } finally {
+      setArchivingProject(false);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">My Work</p>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-800">My Tasks</h1>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search task or project" className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-3 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
-          </div>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none">
-            <option value="">All status</option>
-            {Object.keys(STATUS_STYLES).map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">Loading tasks...</div>
-      ) : tasks.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">No tasks assigned to you.</div>
-      ) : (
-        <div className="space-y-5">
-          {Object.entries(tasks.reduce((groups, task) => {
-            const projectId = task.project?._id || task.projectId || "unassigned";
-            const group = groups[projectId] || { project: task.project, tasks: [] };
-            group.tasks.push(task);
-            groups[projectId] = group;
-            return groups;
-          }, {})).map(([projectId, group]) => (
-            <section key={projectId} className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-800">{group.project?.name || "Project"}</h2>
-                  <p className="text-xs text-slate-500">{group.project?.code || "-"}</p>
-                </div>
-                {projectId !== "unassigned" && (
-                  <Link to={`/projects/${projectId}`} className="text-sm font-medium text-blue-600 hover:underline">View project</Link>
-                )}
-              </div>
-              <CustomTable columns={columns} data={group.tasks} defaultRowsPerPage={10} rowsPerPageOptions={[5, 10, 20]} />
-            </section>
-          ))}
-        </div>
-      )}
-
-      <UpdateMyTaskStatusModal
-        open={statusModal.open}
-        task={statusModal.task}
-        initialStatus={statusModal.task?.myStatus || statusModal.task?.status || "todo"}
-        initialProgress={statusModal.task?.myProgress || 0}
-        onClose={() => setStatusModal({ open: false, task: null })}
-        onSave={handleUpdateMyTaskStatus}
+    <div className="space-y-4">
+      <MyTasksHeader
+        view={filters.view}
+        hasProject={Boolean(filters.project)}
+        canCreateProject={isAdminOrHr}
+        selectedProjectName={selectedProject?.name || ""}
+        onViewChange={(view) => updateFilters({ view })}
+        onBoardDisabledClick={() => {
+          toast.info("Select a project first to switch to Board view.");
+          const el = document.querySelector('[aria-label="Filter by project"]');
+          el?.focus();
+        }}
+        onNewProject={() =>
+          setProjectModal({ open: true, mode: "create", project: null })
+        }
+        onAddTask={() =>
+          setTaskModal({ open: true, mode: "create", task: null })
+        }
       />
 
-      {selectedTaskId && (
-        <ProjectTaskModal taskId={selectedTaskId} currentUser={user} onTaskChanged={fetchTasks} onClose={() => setSelectedTaskId(null)} />
+      <TaskFilterBar
+        filters={filters}
+        projects={projects}
+        projectsLoading={projectsLoading}
+        meta={meta}
+        loading={loading}
+        onFilterChange={updateFilters}
+        onClearFilters={clearFilters}
+        onRefresh={handleRefresh}
+      />
+
+      <TaskSummaryStrip
+        summary={summary}
+        activeKind={filters.statusKind}
+        overdueActive={filters.overdue}
+        onSelectKind={(statusKind) => updateFilters({ statusKind })}
+        onToggleOverdue={() => updateFilters({ overdue: !filters.overdue })}
+      />
+
+      {filters.project && (
+        <ProjectContextBar
+          project={selectedProject || projectDetail?.project}
+          projectDetail={projectDetail}
+          members={meta?.members || []}
+          canManageStatuses={canManageStatuses}
+          canArchiveProject={isAdminOrHr}
+          onOpenStatuses={() => setStatusesModalOpen(true)}
+          onEditProject={() =>
+            setProjectModal({
+              open: true,
+              mode: "edit",
+              project: projectDetail?.project || selectedProject,
+            })
+          }
+          onManageMembers={() => setMembersModalOpen(true)}
+          onArchiveProject={() =>
+            setArchiveProjectTarget(projectDetail?.project || selectedProject)
+          }
+        />
       )}
+
+      {error ? (
+        <div className="rounded-xl border border-red-200 bg-white p-8 text-center dark:border-red-500/30 dark:bg-[#131316]">
+          <p className="text-sm font-medium text-red-600 dark:text-red-400">
+            {error}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetchTasks()}
+            className="mt-3"
+          >
+            Retry
+          </Button>
+        </div>
+      ) : filters.view === "board" && filters.project ? (
+        <TaskBoardView
+          tasks={tasks}
+          statuses={meta?.statuses?.length ? meta.statuses : activeStatuses}
+          total={total}
+          loading={loading}
+          onOpenTask={handleOpenTask}
+          onStatusChange={handleStatusChange}
+        />
+      ) : (
+        <TaskListView
+          tasks={tasks}
+          loading={loading}
+          hasProject={Boolean(filters.project)}
+          projectStatuses={meta?.statuses || null}
+          getStatusesForProject={getStatusesForProject}
+          onOpenTask={handleOpenTask}
+          onToggleComplete={handleToggleComplete}
+          onStatusChange={handleStatusChange}
+          onEditTask={(task) =>
+            setTaskModal({ open: true, mode: "edit", task })
+          }
+          onAssignTask={(task) =>
+            setTaskModal({ open: true, mode: "assign", task })
+          }
+          onDeleteTask={setDeleteTarget}
+        />
+      )}
+
+      {filters.view === "list" && pages > 1 && (
+        <Pagination
+          pagination={{
+            page,
+            limit,
+            total,
+            totalPages: pages,
+            hasNextPage: page < pages,
+            hasPreviousPage: page > 1,
+          }}
+          onPageChange={(nextPage) => updateFilters({ page: nextPage })}
+        />
+      )}
+
+      <TaskDrawer
+        taskId={filters.task}
+        currentUser={user}
+        projectCanManage={Boolean(projectDetail?.canManage)}
+        getStatusesForProject={getStatusesForProject}
+        refreshToken={drawerRefreshToken}
+        onClose={() => updateFilters({ task: "" })}
+        onOpenTask={(nextId) => updateFilters({ task: nextId })}
+        onEditTask={(task) =>
+          setTaskModal({
+            open: true,
+            mode: "edit",
+            task,
+            parentTask: null,
+            hideParentSelect: false,
+          })
+        }
+        onAddSubtaskWithDetails={(parent) =>
+          setTaskModal({
+            open: true,
+            mode: "create",
+            task: null,
+            parentTask: parent,
+            hideParentSelect: false,
+          })
+        }
+        onEditSubtask={(sub) =>
+          setTaskModal({
+            open: true,
+            mode: "edit",
+            task: sub,
+            parentTask: null,
+            hideParentSelect: true,
+          })
+        }
+        onDeleteTask={setDeleteTarget}
+        onTaskUpdated={(id, patch) => {
+          patchTask(id, patch);
+          silentRefreshCounts();
+        }}
+      />
+
+      <TaskFormModal
+        isOpen={taskModal.open}
+        mode={taskModal.mode}
+        task={taskModal.task}
+        parentTask={taskModal.parentTask}
+        hideParentSelect={taskModal.hideParentSelect}
+        projects={projects}
+        lockedProjectId={filters.project}
+        onClose={() =>
+          setTaskModal({
+            open: false,
+            mode: "create",
+            task: null,
+            parentTask: null,
+            hideParentSelect: false,
+          })
+        }
+        onSuccess={() => {
+          silentRefreshCounts();
+          setDrawerRefreshToken((t) => t + 1);
+        }}
+      />
+
+      <ManageStatusesModal
+        isOpen={statusesModalOpen}
+        projectId={filters.project}
+        onClose={() => setStatusesModalOpen(false)}
+        onStatusesChanged={() => {
+          invalidateProjectStatusCache(filters.project);
+          refetchTasks({ silent: true });
+          refetchProjects({ silent: true });
+          setDrawerRefreshToken((t) => t + 1);
+        }}
+      />
+
+      <ProjectFormModal
+        isOpen={projectModal.open}
+        mode={projectModal.mode}
+        project={projectModal.project}
+        onClose={() =>
+          setProjectModal({ open: false, mode: "create", project: null })
+        }
+        onSuccess={(savedProject) => {
+          refetchProjects();
+          if (projectModal.mode === "create" && savedProject?._id) {
+            updateFilters({ project: savedProject._id });
+          } else {
+            loadProjectDetail();
+            refetchTasks({ silent: true });
+          }
+        }}
+      />
+
+      <ProjectMembersModal
+        isOpen={membersModalOpen}
+        project={projectDetail?.project || selectedProject}
+        canManage={Boolean(projectDetail?.canManage)}
+        onClose={() => setMembersModalOpen(false)}
+        onMembersChanged={() => {
+          loadProjectDetail();
+          refetchTasks({ silent: true });
+        }}
+      />
+
+      <ConfirmationModal
+        isOpen={Boolean(archiveProjectTarget)}
+        onClose={() => !archivingProject && setArchiveProjectTarget(null)}
+        onConfirm={handleConfirmArchiveProject}
+        loading={archivingProject}
+        title="Archive Project"
+        message={`Archive "${archiveProjectTarget?.name || "this project"}" and all of its tasks?`}
+        confirmText="Archive Project"
+        confirmVariant="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        loading={deleting}
+        title="Archive Task"
+        message={
+          Number(deleteTarget?.subtaskSummary?.total || 0) > 0
+            ? `Archive "${deleteTarget?.title}" and its ${deleteTarget.subtaskSummary.total} subtask(s)?`
+            : `Archive "${deleteTarget?.title}"?`
+        }
+        confirmText="Archive"
+        confirmVariant="danger"
+      />
     </div>
   );
 };

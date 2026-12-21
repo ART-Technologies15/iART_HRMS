@@ -63,6 +63,21 @@ export const getAdminAttendanceByDate = async (date) => {
   return res.data;
 };
 
+// Non Admin: attendance by date (new route)
+export const getColleaguesAttendanceByDate = async (date, { page, limit, search, status } = {}) => {
+  const targetDate = date || new Date().toLocaleDateString("en-CA");
+  const params = {};
+  if (page !== undefined && page !== null && page !== "") params.page = page;
+  if (limit !== undefined && limit !== null && limit !== "") params.limit = limit;
+  if (search !== undefined && search !== null && String(search).trim() !== "") {
+    params.search = String(search).trim();
+  }
+  if (status !== undefined && status !== null && status !== "") params.status = status;
+
+  const res = await axiosInstance.get(`/attendance/colleagues/${targetDate}`, { params });
+  return res.data;
+};
+
 export const getAdminMonthlyAttendance = async (month, year, role) => {
   const res = await axiosInstance.get(`/attendance/admin/monthly`, {
     params: { month, year, role },

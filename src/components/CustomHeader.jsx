@@ -32,9 +32,9 @@ const Header = ({ user, sidebarOpen, setSidebarOpen }) => {
   /* ── Fetch active announcements (and poll) ── */
   const knownIdsRef = useRef(null);
 
-  const loadAnnouncements = useCallback(async () => {
+  const loadAnnouncements = useCallback(async ({ force = false } = {}) => {
     try {
-      const res = await getActiveNotifications();
+      const res = await getActiveNotifications({ force });
       if (!res?.success) return;
 
       const list = res.notifications || [];
@@ -61,26 +61,24 @@ const Header = ({ user, sidebarOpen, setSidebarOpen }) => {
     return () => clearInterval(t);
   }, [user?._id, storageKey, loadAnnouncements]);
 
-  /* Refetch whenever the user navigates to another page */
-  useEffect(() => {
-    if (user?._id) loadAnnouncements();
-  }, [location.pathname, user?._id, loadAnnouncements]);
-
   /* Refetch when the tab becomes visible again, and when the app
-     itself says announcements changed (see step 2) */
+     itself says announcements changed */
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible") loadAnnouncements();
+      if (document.visibilityState === "visible" && user?._id) {
+        loadAnnouncements();
+      }
+    };
+    const onChanged = () => {
+      if (user?._id) loadAnnouncements({ force: true });
     };
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", loadAnnouncements);
-    window.addEventListener("announcements:changed", loadAnnouncements);
+    window.addEventListener("announcements:changed", onChanged);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", loadAnnouncements);
-      window.removeEventListener("announcements:changed", loadAnnouncements);
+      window.removeEventListener("announcements:changed", onChanged);
     };
-  }, [loadAnnouncements]);
+  }, [user?._id, loadAnnouncements]);
 
   /* ── Unseen = active announcements this user hasn't opened yet ── */
   const unseenCount = useMemo(

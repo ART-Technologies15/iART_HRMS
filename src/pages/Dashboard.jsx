@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import AttendanceCard from "../components/AttendanceCard";
+import ColleaguesAttendancePanel from "../components/ColleaguesAttendancePanel";
 import UpcomingHolidaysCard from "../components/upcomingHolidaysCard";
 import {
   AnnouncementItem,
@@ -86,9 +87,9 @@ const Dashboard = () => {
   }, [userId]);
 
   /* ── Announcements + birthdays ── */
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async ({ force = false } = {}) => {
     try {
-      const res = await getActiveNotifications();
+      const res = await getActiveNotifications({ force });
       if (res?.success) {
         setNotifications(res.notifications || []);
         setBirthdays(res.birthdays || []);
@@ -124,9 +125,10 @@ const Dashboard = () => {
   }, [loadStats, refresh]);
 
   useEffect(() => {
-    window.addEventListener("announcements:refresh", loadNotifications);
+    const onRefresh = () => loadNotifications({ force: true });
+    window.addEventListener("announcements:refresh", onRefresh);
     return () =>
-      window.removeEventListener("announcements:refresh", loadNotifications);
+      window.removeEventListener("announcements:refresh", onRefresh);
   }, [loadNotifications]);
 
   const hasCompletedKYC = () =>
@@ -229,6 +231,9 @@ const Dashboard = () => {
             />
           </div>
         </div>
+
+        {/* ── Row 2.5: Colleagues' Attendance ── */}
+        <ColleaguesAttendancePanel refreshTrigger={refresh} />
 
         {/* ── Row 3: Announcements + Birthdays ── */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

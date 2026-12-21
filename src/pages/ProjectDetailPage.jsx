@@ -1,35 +1,32 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import {
-  ArrowLeft, Plus, Pencil, Trash2, UserPlus, Users, FolderKanban, Clock3,
-  ChevronDown, ChevronRight, Search, Eye, ClipboardCheck, CircleDashed,
+  ArrowLeft, Plus, Pencil, Trash2, Users, FolderKanban,
+  Search, SlidersHorizontal,
   FileText, FileImage, FileSpreadsheet, File, Link2, ExternalLink,
   Upload, X, Image as ImageIcon, FileType, Loader2,
   Pin, PinOff, Lock, StickyNote,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import CustomTable from "../components/CustomTable";
 import ConfirmDeleteModal from "../components/ConfirmDeleteModal";
-import ProjectTaskModal from "../components/ProjectTaskModal";
-import UpdateMyTaskStatusModal from "../components/UpdateMyTaskStatusModal";
-import { ProjectFormModal } from "./ProjectsPage";
+import ConfirmationModal from "../reusableComponents/ConfirmationModal";
+import ProjectFormModal from "../components/myTasks/ProjectFormModal";
+import ProjectMembersModal from "../components/myTasks/ProjectMembersModal";
+import ManageStatusesModal from "../components/myTasks/ManageStatusesModal";
+import TaskListView from "../components/myTasks/TaskListView";
+import TaskFormModal from "../components/myTasks/TaskFormModal";
+import TaskDrawer from "../components/myTasks/TaskDrawer";
+import Pagination from "../reusableComponents/Pagination";
 import { useAuth } from "../context/AuthContext";
-import { getAllUsers } from "../api/authApi";
 import {
   getProjectById,
   getProjectMembers,
-  addProjectMembers,
   removeProjectMember,
   getProjectTasks,
-  getTaskById,
-  createTask,
-  updateTask,
+  getProjectStatuses,
   deleteTask,
   updateTaskStatus,
-  updateMyTaskStatus,
-  updateProject,
-  assignTaskUsers,
-  assignTaskToAll,
+  toggleTaskComplete,
   uploadProjectFiles,
   addProjectLink,
   getProjectFiles,
@@ -39,10 +36,9 @@ import {
   updateProjectNote,
   deleteProjectNote,
 } from "../api/projectApi";
-import ActionDropdown from "../reusableComponents/ActionDropdown";
+import { getErrorMessage } from "../helper/apiError";
+import { normalizeStatus } from "../constants/taskConstants";
 
-const statusOptions = ["todo", "in_progress", "in_review", "blocked", "done", "cancelled"];
-const priorityOptions = ["low", "medium", "high", "critical"];
 const fileCategoryOptions = ["document", "design", "report", "other"];
 
 const ALLOWED_FILE_EXTENSIONS = [
@@ -71,12 +67,11 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const StatusBadge = ({ value }) => {
   const classes = {
-    todo: "bg-slate-100 text-slate-700",
-    in_progress: "bg-blue-100 text-blue-700",
-    in_review: "bg-violet-100 text-violet-700",
-    blocked: "bg-rose-100 text-rose-700",
-    done: "bg-emerald-100 text-emerald-700",
-    cancelled: "bg-gray-200 text-gray-700",
+    planning: "bg-slate-100 text-slate-700",
+    active: "bg-emerald-100 text-emerald-700",
+    on_hold: "bg-amber-100 text-amber-700",
+    completed: "bg-blue-100 text-blue-700",
+    cancelled: "bg-red-100 text-red-700",
   };
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${classes[value] || "bg-slate-100 text-slate-700"}`}>{value?.replace(/_/g, " ") || "-"}</span>;
 };
@@ -121,19 +116,6 @@ const formatFileSize = (bytes) => {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-const defaultTaskForm = {
-  title: "",
-  description: "",
-  status: "todo",
-  priority: "medium",
-  startDate: "",
-  dueDate: "",
-  section: "",
-  parentTask: "",
-  assignmentType: "specific",
-  assigneeIds: [],
 };
 
 const normalizeMemberList = (value) => {
@@ -188,251 +170,7 @@ const validateClientFile = (file) => {
   return null;
 };
 
-const TaskFormModal = ({ open, mode, task, projectId, parentTaskId = "", parentLocked = false, assignmentOnly = false, canManageHierarchy = false, onClose, onSubmit, users }) => {
-  const [form, setForm] = useState(defaultTaskForm);
-  const [parentTasks, setParentTasks] = useState([]);
-  const [parentTasksLoading, setParentTasksLoading] = useState(false);
-  const hasSubtasks = Number(task?.subtaskSummary?.total || 0) > 0;
-  const isParentLocked = parentLocked || hasSubtasks;
-  const isSubtaskForm = Boolean(parentTaskId || form.parentTask);
-
-  useEffect(() => {
-    if (!open) return;
-    const taskParentId = task?.parentTask?._id || task?.parentTask || "";
-    setForm(
-      task
-        ? {
-          title: task.title || "",
-          description: task.description || "",
-          status: task.status || "todo",
-          priority: task.priority || "medium",
-          startDate: task.startDate ? task.startDate.slice(0, 10) : "",
-          dueDate: task.dueDate ? task.dueDate.slice(0, 10) : "",
-          section: task.section || "",
-          parentTask: parentTaskId || taskParentId,
-          assignmentType: task.assignmentType || "specific",
-          assigneeIds: task.assignments?.map((a) => a.user?._id || a._id || a).filter(Boolean) || [],
-        }
-        : { ...defaultTaskForm, parentTask: parentTaskId || "" }
-    );
-  }, [open, task, parentTaskId]);
-
-  useEffect(() => {
-    if (!open || !projectId || assignmentOnly) return undefined;
-    let active = true;
-
-    const fetchParentTasks = async () => {
-      try {
-        setParentTasksLoading(true);
-        const res = await getProjectTasks(projectId, { topLevel: true, page: 1, limit: 1000 });
-        if (!res?.success) {
-          toast.error(res?.message || "Unable to load parent tasks");
-          return;
-        }
-        const data = res.data || {};
-        const parentOptions = Array.isArray(data) ? data : data.tasks || [];
-        if (active) setParentTasks(parentOptions.filter((option) => option._id !== task?._id));
-      } catch (err) {
-        if (active) toast.error(err?.response?.data?.message || "Unable to load parent tasks");
-      } finally {
-        if (active) setParentTasksLoading(false);
-      }
-    };
-
-    fetchParentTasks();
-    return () => {
-      active = false;
-    };
-  }, [open, projectId, task?._id, assignmentOnly]);
-
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="mb-5 flex shrink-0 items-center justify-between px-6 pt-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{assignmentOnly ? "Assignment" : isSubtaskForm ? "Subtask" : mode === "create" ? "Create" : "Edit"} task</p>
-            <h2 className="mt-1 text-xl font-semibold text-slate-800">{assignmentOnly ? "Assign Task" : isSubtaskForm && mode === "create" ? "Add Subtask" : mode === "create" ? "New task" : task?.title}</h2>
-          </div>
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-2 py-1 text-slate-500 hover:bg-slate-50">Close</button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit(form);
-          }}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
-            {!assignmentOnly && <>
-              <label className="block text-sm text-slate-700">
-                <span className="mb-1 block font-medium">Title</span>
-                <input required value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-              </label>
-
-              <label className="block text-sm text-slate-700">
-                <span className="mb-1 block font-medium">Description</span>
-                <textarea rows={4} value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-              </label>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Status</span>
-                  <select value={form.status} onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none">
-                    {statusOptions.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-                  </select>
-                </label>
-
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Priority</span>
-                  <select value={form.priority} onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none">
-                    {priorityOptions.map((p) => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </label>
-
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Section</span>
-                  <input value={form.section} onChange={(e) => setForm((p) => ({ ...p, section: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-                </label>
-
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Start date</span>
-                  <input type="date" value={form.startDate} onChange={(e) => setForm((p) => ({ ...p, startDate: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-                </label>
-
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Due date</span>
-                  <input type="date" value={form.dueDate} onChange={(e) => setForm((p) => ({ ...p, dueDate: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none" />
-                </label>
-              </div>
-
-              {canManageHierarchy && (
-                <label className="block text-sm text-slate-700">
-                  <span className="mb-1 block font-medium">Parent task</span>
-                  <select
-                    value={form.parentTask || ""}
-                    disabled={isParentLocked}
-                    onChange={(e) => setForm((prev) => ({ ...prev, parentTask: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
-                  >
-                    <option value="">{task?.parentTask ? "Convert to normal task" : "None (normal task)"}</option>
-                    {parentTasks.map((parent) => <option key={parent._id} value={parent._id}>{parent.title}</option>)}
-                  </select>
-                  {parentTasksLoading && <span className="mt-1 block text-xs text-slate-500">Loading project tasks...</span>}
-                  {hasSubtasks && <span className="mt-1 block text-xs text-amber-700">This task has subtasks, so it cannot become a subtask.</span>}
-                  {parentLocked && <span className="mt-1 block text-xs text-slate-500">This subtask will be added under its selected parent.</span>}
-                </label>
-              )}
-            </>}
-
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-slate-700">Assignment type</p>
-              <div className="flex flex-wrap gap-4">
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input type="radio" checked={form.assignmentType === "specific"} onChange={() => setForm((prev) => ({ ...prev, assignmentType: "specific" }))} />
-                  Specific project members
-                </label>
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input type="radio" checked={form.assignmentType === "all"} onChange={() => setForm((prev) => ({ ...prev, assignmentType: "all" }))} />
-                  All project members
-                </label>
-              </div>
-            </div>
-
-            {form.assignmentType === "specific" && (
-              <AssigneePicker
-                users={users}
-                selectedIds={form.assigneeIds}
-                onChange={(assigneeIds) => setForm((prev) => ({ ...prev, assigneeIds }))}
-              />
-            )}
-
-          </div>
-          <div className="sticky bottom-0 flex shrink-0 justify-end gap-3 border-t border-slate-200 bg-white px-6 py-4">
-            <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
-            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{assignmentOnly ? "Save assignment" : mode === "create" ? isSubtaskForm ? "Create subtask" : "Create task" : "Save task"}</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-const AssigneePicker = ({ users, selectedIds, onChange }) => {
-  const [search, setSearch] = useState("");
-  const visibleUsers = users.filter((listedUser) =>
-    `${listedUser.name || ""} ${listedUser.employeeId || ""} ${listedUser.role || ""} ${listedUser.department || ""}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase())
-  );
-
-  const toggleUser = (userId) => {
-    const id = String(userId);
-    onChange(selectedIds.some((selectedId) => String(selectedId) === id)
-      ? selectedIds.filter((selectedId) => String(selectedId) !== id)
-      : [...selectedIds, id]);
-  };
-
-  return (
-    <div className="text-sm text-slate-700">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <span className="font-medium">Project members</span>
-        <span className="text-xs text-slate-500">{selectedIds.length} selected</span>
-      </div>
-      {selectedIds.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {selectedIds.map((selectedId) => {
-            const selectedUser = users.find((option) => String(option._id) === String(selectedId));
-            return (
-              <span key={selectedId} className="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">
-                <span className="max-w-[220px] truncate">{selectedUser?.name || "Selected employee"}</span>
-                <button type="button" onClick={() => toggleUser(selectedId)} aria-label={`Remove ${selectedUser?.name || "selected employee"}`} className="font-semibold text-blue-500 hover:text-blue-800">×</button>
-              </span>
-            );
-          })}
-        </div>
-      )}
-      <div className="overflow-hidden rounded-lg border border-slate-300">
-        <div className="relative border-b border-slate-200">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search employees by name, ID or department"
-            className="w-full py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500"
-          />
-        </div>
-        <div className="max-h-48 overflow-y-auto p-1">
-          {visibleUsers.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-slate-500">No employees found.</p>
-          ) : visibleUsers.map((listedUser) => {
-            const checked = selectedIds.some((selectedId) => String(selectedId) === String(listedUser._id));
-            return (
-              <label key={listedUser._id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleUser(listedUser._id)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-slate-700">{listedUser.name || "Employee"}</span>
-                  <span className="block truncate text-xs text-slate-500">{[listedUser.employeeId, listedUser.designation, listedUser.department || listedUser.role].filter(Boolean).join(" · ")}</span>
-                </span>
-                {checked && <span className="text-[10px] font-medium text-blue-600">Selected</span>}
-              </label>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ─── Upload Files Modal ─── */
+/* â”€â”€â”€ Upload Files Modal â”€â”€â”€ */
 const UploadFilesModal = ({ open, onClose, onSuccess, projectId, tasks = [], lockedTaskId = null }) => {
   const [files, setFiles] = useState([]);
   const [category, setCategory] = useState("other");
@@ -539,7 +277,7 @@ const UploadFilesModal = ({ open, onClose, onSuccess, projectId, tasks = [], loc
                 accept=".jpg,.jpeg,.png,.webp,.gif,.tiff,.tif,.avif,.heic,.heif,.svg,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,image/*,application/pdf"
                 onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }}
               />
-              <p className="mt-2 text-xs text-slate-400">Max {MAX_FILES} files · 10 MB each · images, PDF, Office, text</p>
+              <p className="mt-2 text-xs text-slate-400">Max {MAX_FILES} files Â· 10 MB each Â· images, PDF, Office, text</p>
             </div>
 
             {files.length > 0 && (
@@ -597,7 +335,7 @@ const UploadFilesModal = ({ open, onClose, onSuccess, projectId, tasks = [], loc
             <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="submit" disabled={submitting || files.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {submitting ? "Uploading…" : "Upload"}
+              {submitting ? "Uploadingâ€¦" : "Upload"}
             </button>
           </div>
         </form>
@@ -606,7 +344,7 @@ const UploadFilesModal = ({ open, onClose, onSuccess, projectId, tasks = [], loc
   );
 };
 
-/* ─── Add Link Modal ─── */
+/* â”€â”€â”€ Add Link Modal â”€â”€â”€ */
 const AddLinkModal = ({ open, onClose, onSuccess, projectId, tasks = [], lockedTaskId = null }) => {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
@@ -748,7 +486,7 @@ const AddLinkModal = ({ open, onClose, onSuccess, projectId, tasks = [], lockedT
             <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="submit" disabled={submitting} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {submitting ? "Adding…" : "Add link"}
+              {submitting ? "Addingâ€¦" : "Add link"}
             </button>
           </div>
         </form>
@@ -757,7 +495,7 @@ const AddLinkModal = ({ open, onClose, onSuccess, projectId, tasks = [], lockedT
   );
 };
 
-/* ─── Single file/link row (shared by tab + task modal) ─── */
+/* â”€â”€â”€ Single file/link row (shared by tab + task modal) â”€â”€â”€ */
 const FileLinkRow = ({ item, currentUser, isAdmin, compact = false, onDelete, onOpen }) => {
   const canDelete =
     isAdmin ||
@@ -808,11 +546,11 @@ const FileLinkRow = ({ item, currentUser, isAdmin, compact = false, onDelete, on
               )}
               {uploaderName}
             </span>
-            <span>·</span>
+            <span>Â·</span>
             <span>{formatDate(item.createdAt)}</span>
             {item.type === "file" && item.size != null && (
               <>
-                <span>·</span>
+                <span>Â·</span>
                 <span>{formatFileSize(item.size)}</span>
               </>
             )}
@@ -845,7 +583,7 @@ const FileLinkRow = ({ item, currentUser, isAdmin, compact = false, onDelete, on
   );
 };
 
-/* ─── Files tab panel ─── */
+/* â”€â”€â”€ Files tab panel â”€â”€â”€ */
 const ProjectFilesPanel = ({
   projectId,
   tasks,
@@ -1010,7 +748,7 @@ const ProjectFilesPanel = ({
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-slate-400" />
-          Loading files…
+          Loading filesâ€¦
         </div>
       ) : error ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">{error}</div>
@@ -1079,13 +817,13 @@ const ProjectFilesPanel = ({
         confirmLabel={deleteTarget?.type === "link" ? "Remove" : "Delete"}
       />
 
-      {/* expose refresh via ref pattern — parent calls via key or callback */}
+      {/* expose refresh via ref pattern â€” parent calls via key or callback */}
       <span className="hidden" data-refresh={refresh} />
     </section>
   );
 };
 
-/* ─── Note form modal (create / edit) ─── */
+/* â”€â”€â”€ Note form modal (create / edit) â”€â”€â”€ */
 const NoteFormModal = ({ open, mode, note, projectId, tasks = [], lockedTaskId = null, onClose, onSuccess }) => {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -1210,7 +948,7 @@ const NoteFormModal = ({ open, mode, note, projectId, tasks = [], lockedTaskId =
                 value={content}
                 maxLength={NOTE_CONTENT_MAX}
                 onChange={(e) => { setContent(e.target.value); setContentError(""); }}
-                placeholder="Write your private note…"
+                placeholder="Write your private noteâ€¦"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-blue-500 focus:outline-none"
               />
               <div className="mt-1 flex items-center justify-between gap-2">
@@ -1248,7 +986,7 @@ const NoteFormModal = ({ open, mode, note, projectId, tasks = [], lockedTaskId =
             <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="submit" disabled={submitting} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {submitting ? "Saving…" : mode === "edit" ? "Save note" : "Add note"}
+              {submitting ? "Savingâ€¦" : mode === "edit" ? "Save note" : "Add note"}
             </button>
           </div>
         </form>
@@ -1257,14 +995,14 @@ const NoteFormModal = ({ open, mode, note, projectId, tasks = [], lockedTaskId =
   );
 };
 
-/* ─── Note card ─── */
+/* â”€â”€â”€ Note card â”€â”€â”€ */
 const NoteCard = ({ note, onEdit, onDelete, onTogglePin, pinningId }) => {
   const [expanded, setExpanded] = useState(false);
   const content = note.content || "";
   const lines = content.split(/\r?\n/);
   const isLong = lines.length > 3 || content.length > 280;
   const preview = isLong && !expanded
-    ? lines.slice(0, 3).join("\n").slice(0, 280) + (content.length > 280 || lines.length > 3 ? "…" : "")
+    ? lines.slice(0, 3).join("\n").slice(0, 280) + (content.length > 280 || lines.length > 3 ? "â€¦" : "")
     : content;
 
   return (
@@ -1284,7 +1022,7 @@ const NoteCard = ({ note, onEdit, onDelete, onTogglePin, pinningId }) => {
               <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">Project</span>
             )}
           </div>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-slate-600">{preview || "—"}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-slate-600">{preview || "â€”"}</p>
           {isLong && (
             <span className="mt-1 inline-block text-xs font-medium text-blue-600">{expanded ? "Show less" : "Show more"}</span>
           )}
@@ -1408,14 +1146,14 @@ const ProjectDetailsModal = ({
       }}
     >
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        {/* ── Header ── */}
+        {/* â”€â”€ Header â”€â”€ */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-6 pt-6 pb-4">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
               Project details
             </p>
             <p className="mt-1 text-xs font-medium text-slate-500">
-              {projectInfo?.code || "—"}
+              {projectInfo?.code || "â€”"}
             </p>
             <h2 className="mt-0.5 truncate text-xl font-semibold text-slate-800">
               {projectInfo?.name}
@@ -1440,7 +1178,7 @@ const ProjectDetailsModal = ({
           </button>
         </div>
 
-        {/* ── Tabs ── */}
+        {/* â”€â”€ Tabs â”€â”€ */}
         <div className="shrink-0 border-b border-slate-200 px-6">
           <div className="flex gap-5">
             {tabs.map((t) => (
@@ -1460,7 +1198,7 @@ const ProjectDetailsModal = ({
           </div>
         </div>
 
-        {/* ── Body ── */}
+        {/* â”€â”€ Body â”€â”€ */}
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {tab === "overview" ? (
             <div className="space-y-5">
@@ -1474,7 +1212,7 @@ const ProjectDetailsModal = ({
                   { label: "Department", value: projectInfo?.department || "-" },
                   {
                     label: "Dates",
-                    value: `${formatDate(projectInfo?.startDate)} – ${formatDate(projectInfo?.endDate)}`,
+                    value: `${formatDate(projectInfo?.startDate)} â€“ ${formatDate(projectInfo?.endDate)}`,
                   },
                   {
                     label: "Assignment",
@@ -1585,7 +1323,7 @@ const ProjectDetailsModal = ({
                     <p className="truncate text-xs text-slate-500">
                       {[manager.employeeId, manager.designation]
                         .filter(Boolean)
-                        .join(" · ") || "Project manager"}
+                        .join(" Â· ") || "Project manager"}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700">
@@ -1611,7 +1349,7 @@ const ProjectDetailsModal = ({
                         {row.name}
                       </p>
                       <p className="truncate text-xs capitalize text-slate-500">
-                        {[row.employeeId, row.role].filter(Boolean).join(" · ")}
+                        {[row.employeeId, row.role].filter(Boolean).join(" Â· ")}
                       </p>
                     </div>
                     {canManage && (
@@ -1631,7 +1369,7 @@ const ProjectDetailsModal = ({
           )}
         </div>
 
-        {/* ── Footer ── */}
+        {/* â”€â”€ Footer â”€â”€ */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-white px-6 py-4">
           <p className="text-xs text-slate-500">
             {tab === "members" ? (
@@ -1685,7 +1423,7 @@ const ProjectDetailsModal = ({
   );
 };
 
-/* ─── My Notes tab panel ─── */
+/* â”€â”€â”€ My Notes tab panel â”€â”€â”€ */
 const ProjectNotesPanel = ({ projectId, tasks, onOpenCreate, onOpenEdit }) => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1850,7 +1588,7 @@ const ProjectNotesPanel = ({ projectId, tasks, onOpenCreate, onOpenEdit }) => {
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-slate-400" />
-          Loading notes…
+          Loading notesâ€¦
         </div>
       ) : error ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">{error}</div>
@@ -1905,33 +1643,37 @@ const ProjectDetailPage = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
-  const canManageProject = isAdmin || user?.role === "hr";
+
   const [project, setProject] = useState(null);
   const [projectError, setProjectError] = useState("");
   const [tasks, setTasks] = useState([]);
+  const [statuses, setStatuses] = useState([]);
+  const [canManageStatuses, setCanManageStatuses] = useState(false);
   const [members, setMembers] = useState([]);
-  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [tasksLoading, setTasksLoading] = useState(true);
+
   const [activeTab, setActiveTab] = useState("tasks");
-  const [taskFilters, setTaskFilters] = useState({ status: "", priority: "", section: "", search: "" });
+  const [taskFilters, setTaskFilters] = useState({ status: "", priority: "", search: "", showSubtasks: false });
   const [taskPage, setTaskPage] = useState(1);
-  const [taskLimit, setTaskLimit] = useState(10);
   const [taskPages, setTaskPages] = useState(1);
   const [taskTotal, setTaskTotal] = useState(0);
-  const [expandedTasks, setExpandedTasks] = useState(() => new Set());
-  const [subtasksByParent, setSubtasksByParent] = useState({});
-  const [subtasksLoading, setSubtasksLoading] = useState({});
-  const [taskModal, setTaskModal] = useState({ open: false, mode: "create", task: null, parentTaskId: "", parentLocked: false, assignmentOnly: false });
-  const [memberModal, setMemberModal] = useState({ open: false, selectedUserIds: [] });
-  const [memberSearch, setMemberSearch] = useState("");
-  const [editProjectOpen, setEditProjectOpen] = useState(false);
-  const [taskStatusModal, setTaskStatusModal] = useState({ open: false, task: null, status: "todo", remark: "" });
+
+  const [taskModal, setTaskModal] = useState({
+    open: false,
+    mode: "create",
+    task: null,
+    parentTask: null,
+    hideParentSelect: false,
+  });
   const [taskDelete, setTaskDelete] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(false);
   const [viewTaskId, setViewTaskId] = useState(null);
-  const [myStatusTask, setMyStatusTask] = useState(null);
   const [taskDetailRefreshToken, setTaskDetailRefreshToken] = useState(0);
 
+  const [editProjectOpen, setEditProjectOpen] = useState(false);
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [statusesModalOpen, setStatusesModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Files & Links
@@ -1945,7 +1687,7 @@ const ProjectDetailPage = () => {
   const [notesPanelKey, setNotesPanelKey] = useState(0);
   const [lockedTaskForNotes, setLockedTaskForNotes] = useState(null);
 
-  const loadProject = async () => {
+  const loadProject = useCallback(async () => {
     try {
       const res = await getProjectById(projectId);
       if (res?.success) {
@@ -1964,273 +1706,171 @@ const ProjectDetailPage = () => {
       }
     } catch (err) {
       const statusCode = err?.response?.status;
-      const message = err?.response?.data?.message || "Unable to load project";
-      setProjectError(statusCode === 403 || statusCode === 404
-        ? "This project is unavailable or you do not have access to it."
-        : message);
+      const message = getErrorMessage(err, "Unable to load project");
+      setProjectError(
+        statusCode === 403 || statusCode === 404
+          ? "This project is unavailable or you do not have access to it."
+          : message,
+      );
       toast.error(message);
     }
-  };
+  }, [projectId]);
 
-  const loadTasks = async (requestedPage = taskPage) => {
+  const loadStatuses = useCallback(async () => {
     try {
-      const params = isAdmin
-        ? { page: 1, limit: 200, topLevel: true }
-        : {
-          page: requestedPage,
-          limit: taskLimit,
-          topLevel: true,
-          status: taskFilters.status,
-          priority: taskFilters.priority,
-          section: taskFilters.section,
-          search: taskFilters.search,
-        };
-      const res = await getProjectTasks(projectId, params);
+      const res = await getProjectStatuses(projectId);
       if (res?.success) {
-        const data = res.data || {};
-        const taskList = Array.isArray(data) ? data : data.tasks || [];
-        setTasks(taskList);
-        if (!isAdmin) {
-          setTaskPages(data.pages || data.totalPages || data.pagination?.pages || data.pagination?.totalPages || 1);
-          setTaskTotal(data.total || data.totalRecords || data.pagination?.total || data.pagination?.totalRecords || taskList.length);
-        }
-      } else {
-        setTasks([]);
-        toast.error(res?.message || "Unable to load project tasks");
+        setStatuses(res.data?.statuses || []);
+        setCanManageStatuses(Boolean(res.data?.canManage));
       }
-    } catch (err) {
-      setTasks([]);
-      toast.error(err?.response?.data?.message || "Unable to load project tasks");
+    } catch {
+      // handled gracefully
     }
-  };
+  }, [projectId]);
 
-  const loadMembers = async () => {
+  const loadMembers = useCallback(async () => {
     try {
       const memberRes = await getProjectMembers(projectId);
       if (memberRes?.success === false) {
         setMembers([]);
-        toast.error(memberRes.message || "Unable to load project members");
         return;
       }
-      const nextMembers = normalizeMemberList(memberRes?.data ?? memberRes);
-      setMembers(nextMembers);
-    } catch (err) {
+      setMembers(normalizeMemberList(memberRes?.data ?? memberRes));
+    } catch {
       setMembers([]);
-      toast.error(err?.response?.data?.message || "Unable to load project members");
     }
-  };
-
-  const loadUsers = async () => {
-    if (!canManageProject) return;
-    try {
-      const res = await getAllUsers({ page: 1, limit: 1000, isActive: true });
-      if (res?.success) setUsers(res.users || []);
-    } catch (err) {
-      setUsers([]);
-      toast.error(err?.response?.data?.message || "Unable to load users");
-    }
-  };
-
-  useEffect(() => {
-    if (!projectId) return;
-    const loadAll = async () => {
-      setLoading(true);
-      await Promise.all([loadProject(), loadMembers(), loadUsers()]);
-      setLoading(false);
-    };
-    loadAll();
   }, [projectId]);
 
+  const loadTasks = useCallback(
+    async (requestedPage = taskPage, { silent = false } = {}) => {
+      if (!silent) setTasksLoading(true);
+      try {
+        const res = await getProjectTasks(projectId, {
+          page: requestedPage,
+          limit: 20,
+          status: taskFilters.status || undefined,
+          priority: taskFilters.priority || undefined,
+          search: taskFilters.search.trim() || undefined,
+          topLevel: taskFilters.showSubtasks ? undefined : true,
+        });
+        if (res?.success) {
+          const data = res.data || {};
+          setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+          setTaskPages(Math.max(1, Number(data.pages ?? 1)));
+          setTaskTotal(Number(data.total ?? 0));
+          if (Array.isArray(data.meta?.statuses)) {
+            setStatuses(data.meta.statuses);
+          }
+        } else {
+          setTasks([]);
+          toast.error(res?.message || "Unable to load project tasks");
+        }
+      } catch (err) {
+        setTasks([]);
+        toast.error(getErrorMessage(err, "Unable to load project tasks"));
+      } finally {
+        setTasksLoading(false);
+      }
+    },
+    [projectId, taskPage, taskFilters.status, taskFilters.priority, taskFilters.search, taskFilters.showSubtasks],
+  );
+
   useEffect(() => {
     if (!projectId) return;
-    loadTasks(1);
-    if (!isAdmin) setTaskPage(1);
-  }, [projectId, isAdmin, taskLimit, taskFilters.status, taskFilters.priority, taskFilters.section, taskFilters.search]);
+    let active = true;
+    setLoading(true);
+    Promise.all([loadProject(), loadStatuses(), loadMembers()]).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [projectId, loadProject, loadStatuses, loadMembers]);
 
   useEffect(() => {
-    if (!isAdmin && taskPage > 1) loadTasks(taskPage);
-  }, [taskPage]);
+    if (!projectId) return;
+    loadTasks(taskPage);
+  }, [projectId, taskPage, loadTasks]);
 
-  const loadSubtasks = async (parentTaskId) => {
+  const getStatusesForProject = useCallback(async () => statuses, [statuses]);
+
+  const patchTask = useCallback((taskId, patch) => {
+    setTasks((prev) =>
+      prev.map((t) => (t._id === taskId ? { ...t, ...patch } : t)),
+    );
+  }, []);
+
+  const handleToggleComplete = async (task) => {
+    if (!task?._id || !task?.permissions?.canChangeStatus) return;
+    const prevStatus = task.status;
+    const isDone = normalizeStatus(prevStatus).kind === "done";
+    const optimisticStatus = isDone
+      ? { key: "pending", label: "Pending", color: "#0ea5e9", kind: "open" }
+      : { key: "complete", label: "Complete", color: "#10b981", kind: "done" };
+    patchTask(task._id, { status: optimisticStatus });
     try {
-      setSubtasksLoading((prev) => ({ ...prev, [parentTaskId]: true }));
-      const res = await getProjectTasks(projectId, { parentTask: parentTaskId, page: 1, limit: 100 });
+      const res = await toggleTaskComplete(task._id);
       if (res?.success) {
-        const data = res.data || {};
-        const children = Array.isArray(data) ? data : data.tasks || [];
-        setSubtasksByParent((prev) => ({ ...prev, [parentTaskId]: children }));
+        patchTask(task._id, {
+          ...(res.data?.task || {}),
+          status: res.data?.status || optimisticStatus,
+        });
+        toast.success(
+          (res.data?.status?.kind || optimisticStatus.kind) === "done"
+            ? "Task completed"
+            : "Task reopened",
+        );
+        loadTasks(taskPage, { silent: true });
       } else {
-        toast.error(res?.message || "Unable to load subtasks");
+        patchTask(task._id, { status: prevStatus });
+        toast.error(res?.message || "Unable to update task status");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to load subtasks");
-    } finally {
-      setSubtasksLoading((prev) => ({ ...prev, [parentTaskId]: false }));
+      patchTask(task._id, { status: prevStatus });
+      toast.error(getErrorMessage(err, "Unable to update task status"));
     }
   };
 
-  const toggleSubtasks = (taskId) => {
-    setExpandedTasks((prev) => {
-      const next = new Set(prev);
-      if (next.has(taskId)) next.delete(taskId);
-      else {
-        next.add(taskId);
-        if (!subtasksByParent[taskId] && !subtasksLoading[taskId]) loadSubtasks(taskId);
-      }
-      return next;
-    });
-  };
-
-  const refreshTaskData = async (changedTask) => {
-    await Promise.all([
-      loadTasks(isAdmin ? 1 : taskPage),
-      loadProject(),
-    ]);
-
-    const parentId = changedTask?.parentTask?._id || changedTask?.parentTask;
-    if (parentId) await loadSubtasks(parentId);
-    if (changedTask?._id && (subtasksByParent[changedTask._id] || Number(changedTask.subtaskSummary?.total || 0) > 0)) {
-      await loadSubtasks(changedTask._id);
-    }
-    setTaskDetailRefreshToken((prev) => prev + 1);
-  };
-
-  const handleCreateTask = async (payload) => {
+  const handleStatusChange = async (task, nextStatus) => {
+    if (!task?._id || !nextStatus?.key) return;
+    const prevStatus = task.status;
+    patchTask(task._id, { status: nextStatus });
     try {
-      if (taskModal.assignmentOnly && taskModal.task) {
-        const assignmentRes = payload.assignmentType === "all"
-          ? await assignTaskToAll(taskModal.task._id)
-          : await assignTaskUsers(taskModal.task._id, { userIds: payload.assigneeIds || [], switchToSpecific: true });
-
-        if (!assignmentRes?.success) {
-          toast.error(assignmentRes?.message || "Unable to assign task");
-          return;
-        }
-
-        toast.success("Task assignments updated");
-        setTaskModal({ open: false, mode: "create", task: null, parentTaskId: "", parentLocked: false, assignmentOnly: false });
-        await refreshTaskData(taskModal.task);
-        return;
-      }
-
-      const normalized = {
-        ...payload,
-        startDate: payload.startDate || undefined,
-        dueDate: payload.dueDate || undefined,
-        parentTask: payload.parentTask || null,
-        assignmentType: payload.assignmentType || "specific",
-        assigneeIds: payload.assignmentType === "all" ? [] : payload.assigneeIds || [],
-      };
-      const res = taskModal.task ? await updateTask(taskModal.task._id, normalized) : await createTask(projectId, normalized);
+      const res = await updateTaskStatus(task._id, { status: nextStatus.key });
       if (res?.success) {
-        const parentIds = [
-          taskModal.task?.parentTask?._id || taskModal.task?.parentTask,
-          normalized.parentTask,
-        ].filter(Boolean);
-        toast.success(taskModal.task ? "Task updated" : normalized.parentTask ? "Subtask created" : "Task created");
-        setTaskModal({ open: false, mode: "create", task: null, parentTaskId: "", parentLocked: false, assignmentOnly: false });
-        await Promise.all([loadTasks(isAdmin ? 1 : taskPage), loadProject()]);
-        for (const parentId of new Set(parentIds)) {
-          await loadSubtasks(parentId);
-        }
-        if (taskModal.task?._id && (subtasksByParent[taskModal.task._id] || Number(taskModal.task.subtaskSummary?.total || 0) > 0)) {
-          await loadSubtasks(taskModal.task._id);
-        }
-        if (normalized.parentTask) {
-          setExpandedTasks((prev) => new Set(prev).add(normalized.parentTask));
-        }
-        setTaskDetailRefreshToken((prev) => prev + 1);
+        patchTask(task._id, {
+          ...(res.data?.task || {}),
+          status: res.data?.status || nextStatus,
+        });
+        toast.success(`Moved to ${nextStatus.label}`);
+        loadTasks(taskPage, { silent: true });
       } else {
-        toast.error(res?.message || "Task action failed");
+        patchTask(task._id, { status: prevStatus });
+        toast.error(res?.message || "Unable to update status");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Task action failed");
+      patchTask(task._id, { status: prevStatus });
+      toast.error(getErrorMessage(err, "Unable to update status"));
     }
   };
 
   const handleDeleteTask = async () => {
-    if (!taskDelete) return;
-    const deletedTask = taskDelete;
-    const parentId = deletedTask.parentTask?._id || deletedTask.parentTask;
+    if (!taskDelete?._id) return;
+    setDeletingTask(true);
     try {
-      const res = await deleteTask(deletedTask._id);
+      const res = await deleteTask(taskDelete._id);
       if (res?.success) {
-        toast.success(Number(deletedTask.subtaskSummary?.total || 0) > 0
-          ? `Task and ${deletedTask.subtaskSummary.total} subtasks archived`
-          : "Task archived");
+        toast.success("Task archived");
+        if (viewTaskId === taskDelete._id) setViewTaskId(null);
         setTaskDelete(null);
-        setExpandedTasks((prev) => {
-          const next = new Set(prev);
-          next.delete(deletedTask._id);
-          return next;
-        });
-        setSubtasksByParent((prev) => {
-          const next = { ...prev };
-          delete next[deletedTask._id];
-          return next;
-        });
-        await Promise.all([loadTasks(isAdmin ? 1 : taskPage), loadProject()]);
-        if (parentId) await loadSubtasks(parentId);
-        setTaskDetailRefreshToken((prev) => prev + 1);
+        await Promise.all([loadTasks(taskPage), loadProject()]);
       } else {
         toast.error(res?.message || "Delete failed");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Delete failed");
-    }
-  };
-
-  const handleStatusUpdate = async () => {
-    if (!taskStatusModal.task) return;
-    try {
-      const res = await updateTaskStatus(taskStatusModal.task._id, { status: taskStatusModal.status, remark: taskStatusModal.remark || undefined });
-      if (res?.success) {
-        toast.success("Task status updated");
-        setTaskStatusModal({ open: false, task: null, status: "todo", remark: "" });
-        await refreshTaskData(taskStatusModal.task);
-      } else {
-        toast.error(res?.message || "Status update failed");
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Status update failed");
-    }
-  };
-
-  const handleMyStatusUpdate = async (payload) => {
-    if (!myStatusTask) return;
-    try {
-      const res = await updateMyTaskStatus(myStatusTask._id, payload);
-      if (res?.success) {
-        toast.success("Your task status was updated");
-        setMyStatusTask(null);
-        await refreshTaskData(myStatusTask);
-      } else {
-        toast.error(res?.message || "Status update failed");
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Status update failed");
-    }
-  };
-
-  const handleAddMember = async () => {
-    const managerId = project?.project?.manager?._id || project?.manager?._id;
-    const userIds = memberModal.selectedUserIds.filter((userId) => userId !== managerId);
-    if (userIds.length === 0) {
-      toast.error("Select at least one employee to add.");
-      return;
-    }
-    try {
-      const res = await addProjectMembers(projectId, { userIds, role: "member" });
-      if (res?.success) {
-        toast.success(userIds.length === 1 ? "Member added" : "Members added");
-        setMemberModal({ open: false, selectedUserIds: [] });
-        setMemberSearch("");
-        await Promise.all([loadMembers(), loadProject()]);
-      } else {
-        toast.error(res?.message || "Unable to add member");
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to add member");
+      toast.error(getErrorMessage(err, "Delete failed"));
+    } finally {
+      setDeletingTask(false);
     }
   };
 
@@ -2244,31 +1884,8 @@ const ProjectDetailPage = () => {
         toast.error(res?.message || "Unable to remove member");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to remove member");
+      toast.error(getErrorMessage(err, "Unable to remove member"));
     }
-  };
-
-  const handleUpdateProject = async (payload) => {
-    try {
-      const res = await updateProject(projectInfo._id, payload);
-      if (res?.success) {
-        toast.success("Project updated");
-        setEditProjectOpen(false);
-        await Promise.all([loadProject(), loadMembers()]);
-      } else {
-        toast.error(res?.message || "Unable to update project");
-      }
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to update project");
-    }
-  };
-
-  const handleTaskDetailChanged = async (changedTask) => {
-    if (!changedTask) return;
-    await Promise.all([loadTasks(isAdmin ? 1 : taskPage), loadProject()]);
-    const parentId = changedTask.parent?._id || changedTask.parentTask?._id || changedTask.parentTask;
-    if (parentId) await loadSubtasks(parentId);
-    if (Number(changedTask.subtaskSummary?.total || 0) > 0) await loadSubtasks(changedTask._id);
   };
 
   const refreshFilesPanel = () => {
@@ -2302,327 +1919,15 @@ const ProjectDetailPage = () => {
   };
 
   const normalizedMembers = useMemo(() => normalizeMemberList(members), [members]);
-  const projectMemberIds = useMemo(
-    () => new Set(normalizedMembers.map((member) => String(member.user?._id || member._id || member))),
-    [normalizedMembers]
-  );
-  const taskAssignableMembers = useMemo(
-    () => users.filter((listedUser) => projectMemberIds.has(String(listedUser._id))),
-    [users, projectMemberIds]
-  );
-
-  const membersNotInProject = useMemo(
-    () => users.filter((listedUser) =>
-      String(listedUser._id) !== String(project?.project?.manager?._id || project?.manager?._id || "") &&
-      !normalizedMembers.some((member) => String(member.user?._id || member._id || member) === String(listedUser._id))
-    ),
-    [users, normalizedMembers, project]
-  );
-
-  const displayedMembers = normalizedMembers.filter((member) =>
-    String(member.user?._id || member._id || member) !== String(project?.project?.manager?._id || project?.manager?._id || "")
-  );
-
-  const visibleAddableMembers = membersNotInProject.filter((listedUser) =>
-    `${listedUser.name || ""} ${listedUser.employeeId || ""} ${listedUser.role || ""}`
-      .toLowerCase()
-      .includes(memberSearch.trim().toLowerCase())
-  );
-
-  const getMyAssignment = (task) => task.assignments?.find((assignment) => {
-    const assignedUserId = assignment.user?._id || assignment.user;
-    return String(assignedUserId || "") === String(user?._id || "");
-  });
-
-  const loadTaskForModal = async (taskRow) => {
-    try {
-      const res = await getTaskById(taskRow._id);
-      if (!res?.success) {
-        toast.error(res?.message || "Unable to load task details");
-        return null;
-      }
-      const data = res.data || {};
-      const fullTask = data.task || taskRow;
-      return {
-        ...fullTask,
-        parentTask: data.parent?._id || fullTask.parentTask || null,
-        assignments: data.assignments || fullTask.assignments || taskRow.assignments || [],
-        subtaskSummary: data.subtaskSummary || fullTask.subtaskSummary || taskRow.subtaskSummary,
-      };
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Unable to load task details");
-      return null;
-    }
-  };
-
-  const openTaskEditor = async (task) => {
-    const fullTask = await loadTaskForModal(task);
-    if (fullTask) setTaskModal({ open: true, mode: "edit", task: fullTask, parentTaskId: "", parentLocked: false, assignmentOnly: false });
-  };
-
-  const openTaskAssignment = async (task) => {
-    const fullTask = await loadTaskForModal(task);
-    if (fullTask) setTaskModal({ open: true, mode: "assign", task: fullTask, parentTaskId: "", parentLocked: false, assignmentOnly: true });
-  };
-
-  const openSubtaskCreator = (parentTask) => {
-    setExpandedTasks((prev) => new Set(prev).add(parentTask._id));
-    setViewTaskId(null);
-    setTaskModal({ open: true, mode: "create", task: null, parentTaskId: parentTask._id, parentLocked: true, assignmentOnly: false });
-  };
-
-  const getSubtaskAssigneeLabel = (child) => {
-    const childAssignees = child.assignments || [];
-    if (child.assignmentType === "all") return "All members";
-    if (childAssignees.length === 0) return "Unassigned";
-    return childAssignees.map((assignment) => assignment.user?.name || "Member").join(", ");
-  };
-
-  const getSubtaskActions = (child) => [
-    {
-      label: "View Subtask",
-      icon: Eye,
-      onClick: () => setViewTaskId(child._id),
-    },
-    ...(isAdmin
-      ? [
-        {
-          label: "Edit Subtask",
-          icon: Pencil,
-          onClick: () => openTaskEditor(child),
-        },
-        {
-          label: "Assign Subtask",
-          icon: UserPlus,
-          onClick: () => openTaskAssignment(child),
-        },
-        {
-          label: "Change Status",
-          icon: CircleDashed,
-          onClick: () =>
-            setTaskStatusModal({
-              open: true,
-              task: child,
-              status: child.status || "todo",
-              remark: "",
-            }),
-        },
-        { divider: true },
-        {
-          label: "Archive Subtask",
-          icon: Trash2,
-          onClick: () => setTaskDelete(child),
-          variant: "danger",
-        },
-      ]
-      : [
-        {
-          label: "Update My Subtask Status",
-          icon: ClipboardCheck,
-          onClick: () => setMyStatusTask(child),
-        },
-      ]),
-  ];
-
-  const subtaskColumns = [
-    {
-      label: "Subtask",
-      accessor: "title",
-      render: (value, row) => (
-        <button
-          type="button"
-          onClick={() => setViewTaskId(row._id)}
-          className="min-w-[160px] text-left text-sm font-semibold text-slate-800 hover:text-blue-600"
-        >
-          {value}
-        </button>
-      ),
-    },
-    { label: "Status", accessor: "status", render: (value) => <StatusBadge value={value} /> },
-    { label: "Priority", accessor: "priority", render: (value) => <PriorityBadge value={value} /> },
-    { label: "Due", accessor: "dueDate", render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span> },
-    {
-      label: "Assignees",
-      accessor: "assignments",
-      render: (_, row) => {
-        const label = getSubtaskAssigneeLabel(row);
-        return <span className="block max-w-[200px] truncate text-xs text-slate-600" title={label}>{label}</span>;
-      },
-    },
-    {
-      label: "Actions",
-      accessor: "_id",
-      render: (_, row) => <ActionDropdown openOn="click" actions={getSubtaskActions(row)} />,
-    },
-  ];
-
-  const renderSubtaskRows = (parentTask) => {
-    if (!expandedTasks.has(parentTask._id)) return null;
-    const children = subtasksByParent[parentTask._id] || [];
-
-    if (subtasksLoading[parentTask._id]) {
-      return <p className="ml-6 mt-2 text-xs text-slate-500">Loading subtasks...</p>;
-    }
-
-    if (children.length === 0) {
-      return <p className="ml-6 mt-2 text-xs text-slate-500">No subtasks yet.</p>;
-    }
-
-    return (
-      <div className="ml-6 mt-2 overflow-x-auto border-l-2 border-slate-200 pl-3">
-        <CustomTable
-          columns={subtaskColumns}
-          data={children}
-          defaultRowsPerPage={10}
-          rowsPerPageOptions={[10, 20]}
-        />
-      </div>
-    );
-  };
-
-  const renderTaskTitle = (row) => {
-    const expanded = expandedTasks.has(row._id);
-    const subtaskCount = Number(row.subtaskSummary?.total || 0);
-    const canExpand = subtaskCount > 0 || expanded || Boolean(subtasksByParent[row._id]);
-
-    return (
-      <div className="min-w-[220px]">
-        <div className="flex items-start gap-2">
-          {canExpand ? (
-            <button type="button" aria-label={expanded ? "Collapse subtasks" : "Expand subtasks"} onClick={() => toggleSubtasks(row._id)} className="mt-0.5 text-slate-500 hover:text-blue-600">
-              {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-            </button>
-          ) : <span className="w-[15px] shrink-0" />}
-          <button type="button" onClick={() => setViewTaskId(row._id)} className="text-left text-sm font-semibold text-slate-800 hover:text-blue-600">{row.title}</button>
-        </div>
-        <p className="ml-6 text-xs text-slate-500">{row.section || "General"}</p>
-        {subtaskCount > 0 && <p className="ml-6 mt-1 text-[11px] text-slate-500">{row.subtaskSummary?.done || 0} of {subtaskCount} subtasks</p>}
-        {renderSubtaskRows(row)}
-      </div>
-    );
-  };
-
-  const tableColumns = isAdmin
-    ? [
-      { label: "Task", accessor: "title", render: (_, row) => renderTaskTitle(row) },
-      { label: "Status", accessor: "status", render: (value) => <StatusBadge value={value} /> },
-      { label: "Priority", accessor: "priority", render: (value) => <PriorityBadge value={value} /> },
-      { label: "Start", accessor: "startDate", render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span> },
-      { label: "Due", accessor: "dueDate", render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span> },
-      {
-        label: "Assignees", accessor: "assignments", render: (value) => {
-          const assignees = Array.isArray(value) ? value : [];
-          const visibleAssignees = assignees.slice(0, 3);
-          if (assignees.length === 0) return <span className="text-sm text-slate-500">Unassigned</span>;
-
-          return (
-            <div className="flex items-center -space-x-2">
-              {visibleAssignees.map((assignment, index) => {
-                const assignee = assignment.user || assignment;
-                const name = assignee.name || "User";
-                const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-                return assignee.profilePhoto ? (
-                  <img
-                    key={assignment._id || assignee._id || index}
-                    src={assignee.profilePhoto}
-                    alt={name}
-                    title={name}
-                    className="h-8 w-8 rounded-full border-2 border-white object-cover"
-                  />
-                ) : (
-                  <span
-                    key={assignment._id || assignee._id || index}
-                    title={name}
-                    aria-label={name}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-sky-100 text-[10px] font-semibold text-sky-700"
-                  >
-                    {initials || "U"}
-                  </span>
-                );
-              })}
-              {assignees.length > 3 && (
-                <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-white bg-slate-100 px-1.5 text-[10px] font-semibold text-slate-600" title={`${assignees.length - 3} more assignees`}>
-                  +{assignees.length - 3}
-                </span>
-              )}
-            </div>
-          );
-        }
-      },
-      {
-        label: "Actions",
-        accessor: "_id",
-        render: (_, row) => (
-          <ActionDropdown
-            openOn="click"
-            actions={[
-              {
-                label: "View Task",
-                icon: Eye,
-                onClick: () => setViewTaskId(row._id),
-              },
-              {
-                label: "Add Subtask",
-                icon: Plus,
-                onClick: () => openSubtaskCreator(row),
-              },
-              {
-                label: "Edit Task",
-                icon: Pencil,
-                onClick: () => openTaskEditor(row),
-              },
-              {
-                label: "Assign Task",
-                icon: UserPlus,
-                onClick: () => openTaskAssignment(row),
-              },
-              {
-                label: "Change Status",
-                icon: CircleDashed,
-                onClick: () =>
-                  setTaskStatusModal({
-                    open: true,
-                    task: row,
-                    status: row.status || "todo",
-                    remark: "",
-                  }),
-              },
-              { divider: true },
-              {
-                label: "Delete Task",
-                icon: Trash2,
-                onClick: () => setTaskDelete(row),
-                variant: "danger",
-              },
-            ]}
-          />
-        ),
-      }
-    ]
-    : [
-      { label: "Task", accessor: "title", render: (_, row) => renderTaskTitle(row) },
-      { label: "Section", accessor: "section", render: (value) => <span className="text-sm text-slate-700">{value || "General"}</span> },
-      { label: "Status", accessor: "status", render: (value) => <StatusBadge value={value} /> },
-      { label: "Priority", accessor: "priority", render: (value) => <PriorityBadge value={value} /> },
-      { label: "Start", accessor: "startDate", render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span> },
-      { label: "Due", accessor: "dueDate", render: (value) => <span className="text-sm text-slate-700">{formatDate(value)}</span> },
-      { label: "Subtasks", accessor: "subtaskSummary", render: (summary) => <span className="text-sm text-slate-700">{summary?.total ? `${summary.done || 0} of ${summary.total}` : "-"}</span> },
-      { label: "My status", accessor: "assignments", render: (_, row) => <StatusBadge value={getMyAssignment(row)?.status || row.myStatus || "todo"} /> },
-      {
-        label: "Action", accessor: "_id", render: (_, row) => (
-          <div className="flex items-center gap-2">
-            <button type="button" title="View task and comments" aria-label="View task and comments" onClick={() => setViewTaskId(row._id)} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"><Eye size={14} /> View</button>
-            <button type="button" title="Update my task status" aria-label="Update my task status" onClick={() => setMyStatusTask(row)} className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-700 hover:bg-blue-100"><ClipboardCheck size={14} /> Update status</button>
-          </div>
-        )
-      },
-    ];
 
   const filesModals = (
     <>
       <UploadFilesModal
         open={uploadModalOpen}
-        onClose={() => { setUploadModalOpen(false); setLockedTaskForFiles(null); }}
+        onClose={() => {
+          setUploadModalOpen(false);
+          setLockedTaskForFiles(null);
+        }}
         onSuccess={refreshFilesPanel}
         projectId={projectId}
         tasks={tasks}
@@ -2630,7 +1935,10 @@ const ProjectDetailPage = () => {
       />
       <AddLinkModal
         open={linkModalOpen}
-        onClose={() => { setLinkModalOpen(false); setLockedTaskForFiles(null); }}
+        onClose={() => {
+          setLinkModalOpen(false);
+          setLockedTaskForFiles(null);
+        }}
         onSuccess={refreshFilesPanel}
         projectId={projectId}
         tasks={tasks}
@@ -2643,204 +1951,246 @@ const ProjectDetailPage = () => {
         projectId={projectId}
         tasks={tasks}
         lockedTaskId={lockedTaskForNotes}
-        onClose={() => { setNoteModal({ open: false, mode: "create", note: null }); setLockedTaskForNotes(null); }}
+        onClose={() => {
+          setNoteModal({ open: false, mode: "create", note: null });
+          setLockedTaskForNotes(null);
+        }}
         onSuccess={refreshNotesPanel}
       />
     </>
   );
 
-  if (loading) return <div className="p-6 text-sm text-slate-500">Loading project details...</div>;
-  if (!project) return <div className="m-6 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">{projectError || "Project not found."}<button type="button" onClick={() => navigate("/projects")} className="ml-2 font-medium text-blue-600 hover:underline">Back to projects</button></div>;
-
-  const projectInfo = project.project || project;
-  const taskStats = project.taskStats || [];
-  const taskStatTotal = taskStats.reduce((total, item) => total + Number(item.count || 0), 0);
-
-  const tabList = ["tasks", "files", "notes"];
-
-  if (!canManageProject) {
+  if (loading) {
     return (
-      <div className="space-y-5 p-6">
-        <div className="flex items-start gap-3">
-          <button type="button" onClick={() => navigate("/projects")} className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Back to projects"><ArrowLeft size={16} /></button>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Project · {projectInfo.code || "-"}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold text-slate-800">{projectInfo.name}</h1>
-              <StatusBadge value={projectInfo.status} />
-              <PriorityBadge value={projectInfo.priority} />
-              {projectInfo.myRole && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold capitalize text-slate-700">{projectInfo.myRole}</span>}
-            </div>
-          </div>
-          <button type="button" onClick={() => setDetailsOpen(true)} className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <FolderKanban size={17} />
-            Project details
-          </button>
-        </div>
-
-        <div className="border-b border-slate-200">
-          <div className="flex gap-5">
-            {tabList.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`border-b-2 px-1 py-3 text-sm font-medium capitalize ${activeTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-              >
-                {tab === "files" ? "Files" : tab === "notes" ? "My Notes" : tab}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {activeTab === "tasks" ? (
-          <section className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="relative sm:col-span-2 xl:col-span-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input value={taskFilters.search} onChange={(event) => setTaskFilters((prev) => ({ ...prev, search: event.target.value }))} placeholder="Search tasks" className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500" />
-              </div>
-              <select value={taskFilters.status} onChange={(event) => setTaskFilters((prev) => ({ ...prev, status: event.target.value }))} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700">
-                <option value="">All statuses</option>{statusOptions.map((status) => <option key={status} value={status}>{status.replace(/_/g, " ")}</option>)}
-              </select>
-              <select value={taskFilters.priority} onChange={(event) => setTaskFilters((prev) => ({ ...prev, priority: event.target.value }))} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700">
-                <option value="">All priorities</option>{priorityOptions.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
-              </select>
-            </div>
-
-            <CustomTable
-              columns={tableColumns}
-              data={tasks}
-              currentPage={taskPage}
-              totalPages={taskPages}
-              totalRecords={taskTotal}
-              rowsPerPage={taskLimit}
-              onPageChange={setTaskPage}
-              onRowsPerPageChange={(limit) => { setTaskPage(1); setTaskLimit(limit); }}
-              rowsPerPageOptions={[5, 10, 20, 50]}
-            />
-          </section>
-        ) : activeTab === "files" ? (
-          <ProjectFilesPanel
-            key={filesPanelKey}
-            projectId={projectId}
-            tasks={tasks}
-            currentUser={user}
-            isAdmin={isAdmin}
-            onOpenUpload={() => openUploadForTask(null)}
-            onOpenLink={() => openLinkForTask(null)}
-          />
-        ) : (
-          <ProjectNotesPanel
-            key={notesPanelKey}
-            projectId={projectId}
-            tasks={tasks}
-            onOpenCreate={() => openCreateNote(null)}
-            onOpenEdit={openEditNote}
-          />
-        )}
-
-        <UpdateMyTaskStatusModal
-          open={!!myStatusTask}
-          task={myStatusTask}
-          initialStatus={getMyAssignment(myStatusTask || {})?.status || myStatusTask?.myStatus || "todo"}
-          initialProgress={getMyAssignment(myStatusTask || {})?.progress || myStatusTask?.myProgress || 0}
-          onClose={() => setMyStatusTask(null)}
-          onSave={handleMyStatusUpdate}
-        />
-
-        {viewTaskId && (
-          <ProjectTaskModal
-            taskId={viewTaskId}
-            currentUser={user}
-            refreshToken={taskDetailRefreshToken}
-            onTaskChanged={handleTaskDetailChanged}
-            onClose={() => setViewTaskId(null)}
-            onOpenUploadFiles={(taskId) => openUploadForTask(taskId)}
-            onOpenAddLink={(taskId) => openLinkForTask(taskId)}
-            onOpenCreateNote={(taskId) => openCreateNote(taskId)}
-            onOpenEditNote={openEditNote}
-          />
-        )}
-
-        {filesModals}
-
-        <ProjectDetailsModal
-          open={detailsOpen}
-          onClose={() => setDetailsOpen(false)}
-          projectInfo={projectInfo}
-          memberCount={project.memberCount}
-          members={normalizedMembers}
-          canManage={canManageProject}
-          showMyTasks={!canManageProject}
-          taskStats={taskStats}
-          taskStatTotal={taskStatTotal}
-          onAddMembers={() => setMemberModal({ open: true, selectedUserIds: [] })}
-          onRemoveMember={handleRemoveMember}
-        />
+      <div className="p-6 text-sm text-slate-500 dark:text-zinc-400">
+        Loading project details...
       </div>
     );
   }
 
+  if (!project) {
+    return (
+      <div className="m-6 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 dark:border-[#33333a] dark:bg-[#131316] dark:text-zinc-300">
+        {projectError || "Project not found."}
+        <button
+          type="button"
+          onClick={() => navigate("/my-tasks")}
+          className="ml-2 font-medium text-blue-600 hover:underline dark:text-sky-400"
+        >
+          Back to My Tasks
+        </button>
+      </div>
+    );
+  }
+
+  const projectInfo = project.project || project;
+  const canManageProject = Boolean(project.canManage);
+  const isAdmin = user?.role === "admin";
+  const taskStats = project.taskStats || [];
+  const taskStatTotal = taskStats.reduce(
+    (total, item) => total + Number(item.count || 0),
+    0,
+  );
+  const tabList = ["tasks", "files", "notes"];
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => navigate("/projects")} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><ArrowLeft size={16} /></button>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Project</p>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-800">{projectInfo.name}</h1>
+    <div className="space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => navigate(`/my-tasks?project=${projectId}`)}
+            className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-300 dark:hover:bg-[#1e1e23]"
+            aria-label="Back to My Tasks"
+          >
+            <ArrowLeft size={16} />
+          </button>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+              Project · {projectInfo.code || "—"}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-semibold text-slate-800 dark:text-zinc-100">
+                {projectInfo.name}
+              </h1>
+              <StatusBadge value={projectInfo.status} />
+              <PriorityBadge value={projectInfo.priority} />
+            </div>
           </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setDetailsOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <FolderKanban size={17} />
-            Project details
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{displayedMembers.length + 1}</span>
+          <Link
+            to={`/my-tasks?project=${projectId}`}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-200 dark:hover:bg-[#1e1e23]"
+          >
+            <ExternalLink size={15} />
+            Open in My Tasks
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-200 dark:hover:bg-[#1e1e23]"
+          >
+            <FolderKanban size={15} />
+            Overview
           </button>
-          <button type="button" onClick={() => setEditProjectOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <Pencil size={17} />
-            Edit Project
-          </button>
-          <button type="button" onClick={() => setTaskModal({ open: true, mode: "create", task: null })} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700">
-            <Plus size={18} />
+
+          {canManageStatuses && (
+            <button
+              type="button"
+              onClick={() => setStatusesModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-200 dark:hover:bg-[#1e1e23]"
+            >
+              <SlidersHorizontal size={15} />
+              Statuses
+            </button>
+          )}
+
+          {canManageProject && (
+            <>
+              <button
+                type="button"
+                onClick={() => setMembersModalOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-200 dark:hover:bg-[#1e1e23]"
+              >
+                <Users size={15} />
+                Members ({project.memberCount ?? normalizedMembers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditProjectOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#33333a] dark:text-zinc-200 dark:hover:bg-[#1e1e23]"
+              >
+                <Pencil size={15} />
+                Edit Project
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              setTaskModal({ open: true, mode: "create", task: null })
+            }
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            <Plus size={16} />
             Create Task
           </button>
         </div>
       </div>
 
-      {/* Tabs for admin view: Tasks | Files | My Notes */}
-      <div className="border-b border-slate-200">
+      <div className="border-b border-slate-200 dark:border-[#27272c]">
         <div className="flex gap-5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("tasks")}
-            className={`border-b-2 px-1 py-3 text-sm font-medium ${activeTab === "tasks" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-          >
-            Tasks
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("files")}
-            className={`border-b-2 px-1 py-3 text-sm font-medium ${activeTab === "files" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-          >
-            Files
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("notes")}
-            className={`border-b-2 px-1 py-3 text-sm font-medium ${activeTab === "notes" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-          >
-            My Notes
-          </button>
+          {tabList.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`border-b-2 px-1 py-3 text-sm font-medium capitalize ${
+                activeTab === tab
+                  ? "border-blue-600 text-blue-700 dark:border-sky-400 dark:text-sky-300"
+                  : "border-transparent text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+              }`}
+            >
+              {tab === "files" ? "Files" : tab === "notes" ? "My Notes" : tab}
+            </button>
+          ))}
         </div>
       </div>
 
       {activeTab === "tasks" ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="mb-4 flex items-center gap-2 text-slate-600"><Clock3 className="h-4 w-4" /><span className="text-sm font-semibold">Tasks</span></div>
-          <CustomTable columns={tableColumns} data={tasks} defaultRowsPerPage={10} rowsPerPageOptions={[5, 10, 20]} />
-        </div>
+        <section className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="relative sm:col-span-2 xl:col-span-1">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                value={taskFilters.search}
+                onChange={(e) => {
+                  setTaskPage(1);
+                  setTaskFilters((prev) => ({ ...prev, search: e.target.value }));
+                }}
+                placeholder="Search tasks"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500 dark:border-[#33333a] dark:bg-[#131316]"
+              />
+            </div>
+            <select
+              value={taskFilters.status}
+              onChange={(e) => {
+                setTaskPage(1);
+                setTaskFilters((prev) => ({ ...prev, status: e.target.value }));
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 dark:border-[#33333a] dark:bg-[#131316] dark:text-zinc-200"
+            >
+              <option value="">All statuses</option>
+              {statuses.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={taskFilters.priority}
+              onChange={(e) => {
+                setTaskPage(1);
+                setTaskFilters((prev) => ({ ...prev, priority: e.target.value }));
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 dark:border-[#33333a] dark:bg-[#131316] dark:text-zinc-200"
+            >
+              <option value="">All priorities</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 dark:border-[#33333a] dark:bg-[#131316] dark:text-zinc-200">
+              <input
+                type="checkbox"
+                checked={taskFilters.showSubtasks}
+                onChange={(e) => {
+                  setTaskPage(1);
+                  setTaskFilters((prev) => ({ ...prev, showSubtasks: e.target.checked }));
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Show subtasks
+            </label>
+          </div>
+
+          <TaskListView
+            tasks={tasks}
+            loading={tasksLoading}
+            hasProject
+            projectStatuses={statuses}
+            getStatusesForProject={getStatusesForProject}
+            onOpenTask={(t) => setViewTaskId(t._id)}
+            onToggleComplete={handleToggleComplete}
+            onStatusChange={handleStatusChange}
+            onEditTask={(t) =>
+              setTaskModal({ open: true, mode: "edit", task: t })
+            }
+            onAssignTask={(t) =>
+              setTaskModal({ open: true, mode: "assign", task: t })
+            }
+            onDeleteTask={setTaskDelete}
+          />
+
+          {taskPages > 1 && (
+            <Pagination
+              pagination={{
+                page: taskPage,
+                limit: 20,
+                total: taskTotal,
+                totalPages: taskPages,
+                hasNextPage: taskPage < taskPages,
+                hasPreviousPage: taskPage > 1,
+              }}
+              onPageChange={setTaskPage}
+            />
+          )}
+        </section>
       ) : activeTab === "files" ? (
         <ProjectFilesPanel
           key={filesPanelKey}
@@ -2862,253 +2212,119 @@ const ProjectDetailPage = () => {
       )}
 
       <ProjectFormModal
-        open={editProjectOpen}
+        isOpen={editProjectOpen}
         mode="edit"
         project={projectInfo}
-        managers={users}
         onClose={() => setEditProjectOpen(false)}
-        onSubmit={handleUpdateProject}
+        onSuccess={() => {
+          loadProject();
+          loadMembers();
+        }}
+      />
+
+      <ProjectMembersModal
+        isOpen={membersModalOpen}
+        project={projectInfo}
+        canManage={canManageProject}
+        onClose={() => setMembersModalOpen(false)}
+        onMembersChanged={() => {
+          loadProject();
+          loadMembers();
+          loadTasks(taskPage, { silent: true });
+        }}
+      />
+
+      <ManageStatusesModal
+        isOpen={statusesModalOpen}
+        projectId={projectId}
+        onClose={() => setStatusesModalOpen(false)}
+        onStatusesChanged={() => {
+          loadStatuses();
+          loadTasks(taskPage, { silent: true });
+          setTaskDetailRefreshToken((t) => t + 1);
+        }}
       />
 
       <TaskFormModal
-        open={taskModal.open}
+        isOpen={taskModal.open}
         mode={taskModal.mode}
         task={taskModal.task}
-        projectId={projectId}
-        parentTaskId={taskModal.parentTaskId}
-        parentLocked={taskModal.parentLocked}
-        assignmentOnly={taskModal.assignmentOnly}
-        canManageHierarchy={isAdmin}
-        users={taskAssignableMembers}
-        onClose={() => setTaskModal({ open: false, mode: "create", task: null, parentTaskId: "", parentLocked: false, assignmentOnly: false })}
-        onSubmit={handleCreateTask}
+        parentTask={taskModal.parentTask}
+        hideParentSelect={taskModal.hideParentSelect}
+        projects={[projectInfo]}
+        lockedProjectId={projectId}
+        onClose={() =>
+          setTaskModal({
+            open: false,
+            mode: "create",
+            task: null,
+            parentTask: null,
+            hideParentSelect: false,
+          })
+        }
+        onSuccess={() => {
+          loadTasks(taskPage, { silent: true });
+          loadProject();
+          setTaskDetailRefreshToken((t) => t + 1);
+        }}
       />
 
-      {memberModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            {/* Header */}
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 pt-5 pb-4">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                  Project members
-                </p>
-                <h3 className="mt-1 text-lg font-semibold text-slate-800">
-                  Add members
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Select employees to add to this project.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMemberModal({ open: false, selectedUserIds: [] });
-                  setMemberSearch("");
-                }}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-sm text-slate-500 hover:bg-slate-50"
-              >
-                Close
-              </button>
-            </div>
+      <TaskDrawer
+        taskId={viewTaskId}
+        currentUser={user}
+        projectCanManage={canManageProject}
+        getStatusesForProject={getStatusesForProject}
+        refreshToken={taskDetailRefreshToken}
+        onClose={() => setViewTaskId(null)}
+        onOpenTask={setViewTaskId}
+        onEditTask={(t) =>
+          setTaskModal({
+            open: true,
+            mode: "edit",
+            task: t,
+            parentTask: null,
+            hideParentSelect: false,
+          })
+        }
+        onAddSubtaskWithDetails={(parent) =>
+          setTaskModal({
+            open: true,
+            mode: "create",
+            task: null,
+            parentTask: parent,
+            hideParentSelect: false,
+          })
+        }
+        onEditSubtask={(sub) =>
+          setTaskModal({
+            open: true,
+            mode: "edit",
+            task: sub,
+            parentTask: null,
+            hideParentSelect: true,
+          })
+        }
+        onDeleteTask={setTaskDelete}
+        onTaskUpdated={(id, patch) => {
+          patchTask(id, patch);
+          loadTasks(taskPage, { silent: true });
+        }}
+      />
 
-            {/* Body */}
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-              {/* Selected chips */}
-              {memberModal.selectedUserIds.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {memberModal.selectedUserIds.map((id) => {
-                    const selectedUser = visibleAddableMembers.find(
-                      (u) => u._id === id,
-                    ) || membersNotInProject.find((u) => u._id === id);
-                    return (
-                      <span
-                        key={id}
-                        className="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700"
-                      >
-                        <span className="max-w-[160px] truncate">
-                          {selectedUser?.name || "Selected"}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${selectedUser?.name || "member"}`}
-                          onClick={() =>
-                            setMemberModal((prev) => ({
-                              ...prev,
-                              selectedUserIds: prev.selectedUserIds.filter(
-                                (sid) => sid !== id,
-                              ),
-                            }))
-                          }
-                          className="font-semibold text-blue-500 hover:text-blue-800"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Search + list */}
-              <div className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="relative border-b border-slate-100 bg-slate-50">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <input
-                    type="search"
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="Search by name, ID or role"
-                    className="w-full bg-transparent py-2.5 pl-9 pr-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:bg-white"
-                  />
-                </div>
-
-                <div className="max-h-[45vh] overflow-y-auto p-1">
-                  {visibleAddableMembers.length === 0 ? (
-                    <div className="px-3 py-8 text-center">
-                      <Users className="mx-auto h-8 w-8 text-slate-300" />
-                      <p className="mt-2 text-sm text-slate-500">
-                        {memberSearch.trim()
-                          ? "No employees match your search."
-                          : "No available employees to add."}
-                      </p>
-                    </div>
-                  ) : (
-                    visibleAddableMembers.map((listedUser) => {
-                      const checked = memberModal.selectedUserIds.includes(
-                        listedUser._id,
-                      );
-                      return (
-                        <label
-                          key={listedUser._id}
-                          className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition ${checked ? "bg-blue-50" : "hover:bg-slate-50"
-                            }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setMemberModal((prev) => ({
-                                ...prev,
-                                selectedUserIds: prev.selectedUserIds.includes(
-                                  listedUser._id,
-                                )
-                                  ? prev.selectedUserIds.filter(
-                                    (id) => id !== listedUser._id,
-                                  )
-                                  : [...prev.selectedUserIds, listedUser._id],
-                              }))
-                            }
-                            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-slate-800">
-                              {listedUser.name}
-                            </span>
-                            <span className="block truncate text-xs text-slate-500">
-                              {[listedUser.employeeId, listedUser.role || "Employee"]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          </span>
-                          {checked && (
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-600">
-                              Selected
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-4">
-              <p className="text-xs text-slate-500">
-                <span className="font-semibold text-slate-700">
-                  {memberModal.selectedUserIds.length}
-                </span>{" "}
-                selected
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMemberModal({ open: false, selectedUserIds: [] });
-                    setMemberSearch("");
-                  }}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAddMember}
-                  disabled={memberModal.selectedUserIds.length === 0}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <UserPlus size={15} />
-                  {memberModal.selectedUserIds.length <= 1
-                    ? "Add member"
-                    : `Add ${memberModal.selectedUserIds.length} members`}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {taskStatusModal.open && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white p-5 shadow-xl">
-            <div className="mb-4 flex shrink-0 items-center justify-between">
-              <h3 className="text-lg font-semibold text-slate-800">Update task status</h3>
-              <button type="button" onClick={() => setTaskStatusModal({ open: false, task: null, status: "todo", remark: "" })} className="text-slate-500 hover:text-slate-700">Close</button>
-            </div>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-              <label className="block text-sm text-slate-700">
-                <span className="mb-1 block font-medium">Status</span>
-                <select value={taskStatusModal.status} onChange={(e) => setTaskStatusModal((p) => ({ ...p, status: e.target.value }))} className="w-full rounded-lg border border-slate-300 px-3 py-2">
-                  {statusOptions.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="sticky bottom-0 mt-5 flex shrink-0 justify-end gap-3 border-t border-slate-200 bg-white pt-4">
-              <button type="button" onClick={() => setTaskStatusModal({ open: false, task: null, status: "todo", remark: "" })} className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600">Cancel</button>
-              <button type="button" onClick={handleStatusUpdate} className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">Update</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDeleteModal
-        open={!!taskDelete}
-        onClose={() => setTaskDelete(null)}
+      <ConfirmationModal
+        isOpen={Boolean(taskDelete)}
+        onClose={() => !deletingTask && setTaskDelete(null)}
         onConfirm={handleDeleteTask}
+        loading={deletingTask}
         title="Archive Task"
-        message={Number(taskDelete?.subtaskSummary?.total || 0) > 0
-          ? `This will also archive its ${taskDelete.subtaskSummary.total} subtasks. Are you sure you want to continue?`
-          : "This will archive the task. Are you sure you want to continue?"}
-        confirmLabel="Archive"
+        message={
+          Number(taskDelete?.subtaskSummary?.total || 0) > 0
+            ? `Archive "${taskDelete?.title}" and its ${taskDelete.subtaskSummary.total} subtask(s)?`
+            : `Archive "${taskDelete?.title}"?`
+        }
+        confirmText="Archive"
+        confirmVariant="danger"
       />
-
-      {viewTaskId && (
-        <ProjectTaskModal
-          taskId={viewTaskId}
-          currentUser={user}
-          refreshToken={taskDetailRefreshToken}
-          onTaskChanged={handleTaskDetailChanged}
-          onAddSubtask={isAdmin ? openSubtaskCreator : undefined}
-          onAdminStatusChange={isAdmin ? (task) => setTaskStatusModal({ open: true, task, status: task.status || "todo", remark: "" }) : undefined}
-          onClose={() => setViewTaskId(null)}
-          onOpenUploadFiles={(taskId) => openUploadForTask(taskId)}
-          onOpenAddLink={(taskId) => openLinkForTask(taskId)}
-          onOpenCreateNote={(taskId) => openCreateNote(taskId)}
-          onOpenEditNote={openEditNote}
-        />
-      )}
 
       {filesModals}
 
@@ -3119,10 +2335,13 @@ const ProjectDetailPage = () => {
         memberCount={project.memberCount}
         members={normalizedMembers}
         canManage={canManageProject}
-        showMyTasks={false}
+        showMyTasks={!canManageProject}
         taskStats={taskStats}
         taskStatTotal={taskStatTotal}
-        onAddMembers={() => setMemberModal({ open: true, selectedUserIds: [] })}
+        onAddMembers={() => {
+          setDetailsOpen(false);
+          setMembersModalOpen(true);
+        }}
         onRemoveMember={handleRemoveMember}
       />
     </div>

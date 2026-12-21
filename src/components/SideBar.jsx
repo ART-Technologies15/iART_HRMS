@@ -27,7 +27,6 @@ import {
   GraduationCap,
   ListTodo,
   Calendar,
-  FolderKanban,
   BookUser,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -437,66 +436,66 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
             MY WORK
         ==================================================== */}
 
-        {!isAdmin && (
-          <>
-            <GroupHeader
-              title="My Work"
-              icon={Building2}
-              group="mywork"
-            />
+        <>
+          <GroupHeader
+            title="My Work"
+            icon={Building2}
+            group="mywork"
+          />
 
-            {openGroups.mywork && (
-              <div>
-                {!isAdmin && (
+          {openGroups.mywork && (
+            <div>
+              <NavLink
+                to="/my-tasks"
+                onClick={() => setSidebarOpen(false)}
+                className={linkClasses}
+              >
+                {({ isActive }) => (
+                  <>
+                    <ClipboardCheck className={iconClasses({ isActive })} />
+                    <span>My Tasks</span>
+                  </>
+                )}
+              </NavLink>
+
+              {!isAdmin && (
+                <>
+                  {/* My Assets */}
                   <NavLink
-                    to="/my-tasks"
+                    to="/my-assets"
                     onClick={() => setSidebarOpen(false)}
                     className={linkClasses}
                   >
                     {({ isActive }) => (
                       <>
-                        <ClipboardCheck className={iconClasses({ isActive })} />
-                        <span>My Tasks</span>
+                        <ChartCandlestick
+                          className={iconClasses({ isActive })}
+                        />
+                        <span>My Assets</span>
                       </>
                     )}
                   </NavLink>
-                )}
 
-                {/* My Assets */}
-                <NavLink
-                  to="/my-assets"
-                  onClick={() => setSidebarOpen(false)}
-                  className={linkClasses}
-                >
-                  {({ isActive }) => (
-                    <>
-                      <ChartCandlestick
-                        className={iconClasses({ isActive })}
-                      />
-                      <span>My Assets</span>
-                    </>
-                  )}
-                </NavLink>
-
-                {/* My Letters */}
-                <NavLink
-                  to="/my-letters"
-                  onClick={() => setSidebarOpen(false)}
-                  className={linkClasses}
-                >
-                  {({ isActive }) => (
-                    <>
-                      <FileText
-                        className={iconClasses({ isActive })}
-                      />
-                      <span>My Letters</span>
-                    </>
-                  )}
-                </NavLink>
-              </div>
-            )}
-          </>
-        )}
+                  {/* My Letters */}
+                  <NavLink
+                    to="/my-letters"
+                    onClick={() => setSidebarOpen(false)}
+                    className={linkClasses}
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <FileText
+                          className={iconClasses({ isActive })}
+                        />
+                        <span>My Letters</span>
+                      </>
+                    )}
+                  </NavLink>
+                </>
+              )}
+            </div>
+          )}
+        </>
 
         {/* ===================================================
             HR MY LETTERS
@@ -524,19 +523,6 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen, user }) => {
 
         {openGroups.workplace && (
           <div>
-            <NavLink
-              to="/projects"
-              onClick={() => setSidebarOpen(false)}
-              className={linkClasses}
-            >
-              {({ isActive }) => (
-                <>
-                  <FolderKanban className={iconClasses({ isActive })} />
-                  <span>Projects</span>
-                </>
-              )}
-            </NavLink>
-
             {/* To-do List */}
             <NavLink
               to="/todo"

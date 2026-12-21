@@ -116,22 +116,6 @@ const AdminDashboard = () => {
   const [birthdays, setBirthdays] = useState([]);
   const [calendarData, setCalendarData] = useState([]);
 
-  /* ---------- Announcements + birthdays ---------- */
-  useEffect(() => {
-    const fetchNotifications = async () => {
-      try {
-        const res = await getActiveNotifications();
-        if (res?.success) {
-          setNotifications(res.notifications || []);
-          setBirthdays(res.birthdays || []);
-        }
-      } catch (err) {
-        console.error("Failed to fetch notifications", err);
-      }
-    };
-    fetchNotifications();
-  }, []);
-
   /* ---------- Upcoming holidays (this year + next, so January shows in December) ---------- */
   useEffect(() => {
     const loadHolidays = async () => {
@@ -212,9 +196,9 @@ const AdminDashboard = () => {
     loadDashboard();
   }, [loadDashboard]);
 
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async ({ force = false } = {}) => {
     try {
-      const res = await getActiveNotifications();
+      const res = await getActiveNotifications({ force });
       if (res?.success) {
         setNotifications(res.notifications || []);
         setBirthdays(res.birthdays || []);
@@ -226,9 +210,10 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     loadNotifications();
-    window.addEventListener("announcements:refresh", loadNotifications);
+    const onRefresh = () => loadNotifications({ force: true });
+    window.addEventListener("announcements:refresh", onRefresh);
     return () =>
-      window.removeEventListener("announcements:refresh", loadNotifications);
+      window.removeEventListener("announcements:refresh", onRefresh);
   }, [loadNotifications]);
 
   /* ---------- Derived stats ---------- */

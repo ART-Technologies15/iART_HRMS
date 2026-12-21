@@ -38,9 +38,34 @@ export const getAllNotifications = async ({
 /* ------------------------------------------
    Get Active Notifications
 ------------------------------------------ */
-export const getActiveNotifications = async () => {
-    const res = await axiosInstance.get("/notifications/active");
-    return res.data;
+const ACTIVE_CACHE_TTL_MS = 5000;
+let activeNotificationsInFlight = null;
+let activeNotificationsCache = null;
+let activeNotificationsCachedAt = 0;
+
+export const getActiveNotifications = async ({ force = false } = {}) => {
+    const now = Date.now();
+    if (
+        !force &&
+        activeNotificationsCache &&
+        now - activeNotificationsCachedAt < ACTIVE_CACHE_TTL_MS
+    ) {
+        return activeNotificationsCache;
+    }
+
+    if (!activeNotificationsInFlight || force) {
+        activeNotificationsInFlight = axiosInstance
+            .get("/notifications/active")
+            .then((res) => {
+                activeNotificationsCache = res.data;
+                activeNotificationsCachedAt = Date.now();
+                return res.data;
+            })
+            .finally(() => {
+                activeNotificationsInFlight = null;
+            });
+    }
+    return activeNotificationsInFlight;
 };
 
 /* ------------------------------------------
