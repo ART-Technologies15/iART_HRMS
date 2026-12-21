@@ -1011,6 +1011,226 @@ export const getAttendanceByDateForAdmin = async (req, res) => {
   }
 };
 
+export const getColleaguesAttendanceByDate = async (req, res) => {
+  try {
+    if (req.user.role === "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "This API is only available to non-admin users.",
+      });
+    }
+
+    const {
+      date,
+      page = 1,
+      limit = 20,
+      search = "",
+      status,
+    } = req.query;
+
+    const nowIST = moment().utcOffset("+05:30");
+
+    const targetDate = date
+      ? moment(date, "YYYY-MM-DD", true).utcOffset("+05:30")
+      : nowIST.clone();
+
+    if (!targetDate.isValid()) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance date. Use YYYY-MM-DD.",
+      });
+    }
+
+    // Validate status
+    const allowedStatuses = [
+      "Present",
+      "Half Day",
+      "Absent",
+      "Holiday",
+    ];
+
+    if (status && !allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Status must be one of: ${allowedStatuses.join(", ")}`,
+      });
+    }
+
+    // Pagination
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+
+    const limitNum = Math.min(
+      Math.max(parseInt(limit, 10) || 20, 1),
+      100
+    );
+
+    const skip = (pageNum - 1) * limitNum;
+
+    // Holiday check
+    const dayStart = targetDate.clone().startOf("day").toDate();
+
+    const isHoliday = await isNonWorkingDay(dayStart);
+
+    // Fetch employees excluding admin and logged-in user
+    const users = await User.find(
+      {
+        _id: { $ne: req.user._id },
+        isActive: true,
+        role: { $ne: "admin" },
+      },
+      "_id name role employeeId"
+    ).lean();
+
+    const userIds = users.map((u) => u._id);
+
+    // Fetch attendance
+    const attendanceDocs = await Attendance.find({
+      userId: { $in: userIds },
+    }).lean();
+
+    const attMap = new Map();
+
+    attendanceDocs.forEach((doc) => {
+      doc.records?.forEach((record) => {
+        if (
+          moment(record.date)
+            .utcOffset("+05:30")
+            .isSame(targetDate, "day")
+        ) {
+          attMap.set(String(doc.userId), record);
+        }
+      });
+    });
+
+    // Attendance thresholds
+    const FOUR_HOURS = 4 * 60 * 60;
+    const SIX_HOURS = 6 * 60 * 60;
+
+    const todayKey = nowIST.format("YYYY-MM-DD");
+    const targetDateKey = targetDate.format("YYYY-MM-DD");
+
+    // Calculate attendance for all employees
+    let data = users.map((user) => {
+      const record = attMap.get(String(user._id));
+
+      let attendanceStatus = "Absent";
+
+      // HOLIDAY
+      if (isHoliday) {
+        attendanceStatus = "Holiday";
+      }
+
+      // NO ATTENDANCE
+      else if (!record?.punchIn) {
+        attendanceStatus = "Absent";
+      }
+
+      // ATTENDANCE AVAILABLE
+      else {
+        const punchIn = new Date(record.punchIn);
+
+        const punchOut = record.punchOut
+          ? new Date(record.punchOut)
+          : null;
+
+        let totalSeconds = 0;
+
+        if (punchOut) {
+          totalSeconds =
+            record.totalHours != null
+              ? Math.max(0, Number(record.totalHours) || 0)
+              : Math.max(
+                0,
+                Math.floor(
+                  (punchOut.getTime() - punchIn.getTime()) / 1000
+                )
+              );
+        } else if (targetDateKey === todayKey) {
+          totalSeconds = Math.max(
+            0,
+            Math.floor(
+              (nowIST.valueOf() - punchIn.getTime()) / 1000
+            )
+          );
+        }
+
+        if (totalSeconds >= SIX_HOURS) {
+          attendanceStatus = "Present";
+        } else if (totalSeconds >= FOUR_HOURS) {
+          attendanceStatus = "Half Day";
+        }
+      }
+
+      // SAME RESPONSE STRUCTURE FOR ALL STATUSES
+      return {
+        userId: user._id,
+        name: user.name,
+        role: user.role,
+        employeeId: user.employeeId || "",
+        status: attendanceStatus,
+      };
+    });
+
+
+    // Search filter
+    if (search && String(search).trim()) {
+      const searchTerm = String(search).trim().toLowerCase();
+
+      data = data.filter((item) =>
+        [item.name, item.role].some((value) =>
+          String(value || "").toLowerCase().includes(searchTerm)
+        )
+      );
+    }
+
+    // Status filter
+    if (status) {
+      data = data.filter(
+        (item) => item.status === status
+      );
+    }
+
+    // Total after filters, before pagination
+    const total = data.length;
+
+    // Pagination
+    const paginatedData = data.slice(
+      skip,
+      skip + limitNum
+    );
+
+    return res.status(200).json({
+      success: true,
+      date: targetDateKey,
+      isHoliday,
+      count: paginatedData.length,
+      data: paginatedData,
+
+      pagination: {
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.max(
+          Math.ceil(total / limitNum),
+          1
+        ),
+      },
+    });
+
+  } catch (err) {
+    console.error(
+      "Error in getColleaguesAttendanceByDate:",
+      err
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching colleagues attendance.",
+      error: err.message,
+    });
+  }
+};
+
 export const getTodayAttendanceStatus = async (req, res) => {
   try {
     const userId = req.user.id;

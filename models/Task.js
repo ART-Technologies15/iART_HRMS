@@ -1,13 +1,9 @@
 import mongoose from "mongoose";
-
-export const TASK_STATUS = [
-    "todo",
-    "in_progress",
-    "in_review",
-    "blocked",
-    "done",
-    "cancelled",
-];
+import {
+    FALLBACK_STATUS_KEY,
+    PRIORITIES,
+    STATUS_KINDS,
+} from "../constants/projectConstants.js";
 
 const taskSchema = new mongoose.Schema(
     {
@@ -21,16 +17,28 @@ const taskSchema = new mongoose.Schema(
         title: { type: String, required: true, trim: true },
         description: { type: String, trim: true, default: "" },
 
+        // References ProjectStatus.key within the same project (no enum; custom statuses allowed)
         status: {
             type: String,
-            enum: TASK_STATUS,
-            default: "todo",
+            required: true,
+            trim: true,
+            lowercase: true,
+            default: FALLBACK_STATUS_KEY,
+            index: true,
+        },
+
+        // Denormalized immutable kind from ProjectStatus for fast filtering/stats
+        statusKind: {
+            type: String,
+            enum: STATUS_KINDS,
+            required: true,
+            default: "backlog",
             index: true,
         },
 
         priority: {
             type: String,
-            enum: ["low", "medium", "high", "critical"],
+            enum: PRIORITIES,
             default: "medium",
         },
 
@@ -43,24 +51,11 @@ const taskSchema = new mongoose.Schema(
         // Optional grouping inside a project, e.g. "Phase 1", "Design", "Sprint 3"
         section: { type: String, trim: true, default: null, index: true },
 
-        // Optional hierarchy (subtasks)
+        // Optional hierarchy (one level of subtasks)
         parentTask: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Task",
             default: null,
-            index: true,
-        },
-
-        /**
-         * Assignment mode:
-         *  - "all":      every member of the project (or everyone, if the project
-         *                itself is "all") is responsible. No rows required.
-         *  - "specific": only users in TaskAssignment are responsible.
-         */
-        assignmentType: {
-            type: String,
-            enum: ["all", "specific"],
-            default: "specific",
             index: true,
         },
 
@@ -104,7 +99,8 @@ const taskSchema = new mongoose.Schema(
 );
 
 taskSchema.index({ project: 1, status: 1, isArchived: 1 });
-taskSchema.index({ project: 1, dueDate: 1 });
+taskSchema.index({ project: 1, statusKind: 1, dueDate: 1 });
 taskSchema.index({ project: 1, parentTask: 1, isArchived: 1 });
+taskSchema.index({ project: 1, createdAt: -1 });
 
 export default mongoose.model("Task", taskSchema);
