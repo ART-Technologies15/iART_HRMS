@@ -1,7 +1,7 @@
 import moment from "moment";
 
 const IST = "+05:30";
-const ONTIME_LIMIT_MINUTES = 620; // 10:20 AM IST
+const ONTIME_LIMIT_MINUTES = 600; // 10:20 AM IST
 
 // true  = compare through today (today's punch-in counts)
 // false = compare through yesterday (both months stop one day earlier)

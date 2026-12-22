@@ -801,7 +801,7 @@ export const getOntimeandOnLatePercentage = async (req, res) => {
       });
     }
 
-    const ONTIME_LIMIT_MINUTES = 620; // 10:20 AM
+    const ONTIME_LIMIT_MINUTES = 600; // 10:20 AM
     const onTimeCount = filtered.filter((r) => {
       const t = new Date(r.punchIn);
       const mins = t.getHours() * 60 + t.getMinutes();
