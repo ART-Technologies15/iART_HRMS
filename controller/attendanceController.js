@@ -1043,11 +1043,12 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
 
     // Validate status
     const allowedStatuses = [
-      "Present",
+      "Full Day",
       "Half Day",
+      "Punch In",
+      "Leave",
       "Absent",
       "Holiday",
-      "Leave",
     ];
 
     if (status && !allowedStatuses.includes(status)) {
@@ -1176,9 +1177,11 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
         }
 
         if (totalSeconds >= SIX_HOURS) {
-          attendanceStatus = "Present";
+          attendanceStatus = "Full Day";
         } else if (totalSeconds >= FOUR_HOURS) {
           attendanceStatus = "Half Day";
+        } else {
+          attendanceStatus = "Punch In";
         }
       }
 
@@ -1220,11 +1223,12 @@ export const getColleaguesAttendanceByDate = async (req, res) => {
 
     // Sort by highest working hours first, then status & name for deterministic pagination
     const statusRank = {
-      Present: 0,
+      "Full Day": 0,
       "Half Day": 1,
-      Leave: 2,
-      Absent: 3,
-      Holiday: 4,
+      "Punch In": 2,
+      Leave: 3,
+      Absent: 4,
+      Holiday: 5,
     };
 
     data.sort((a, b) => {
