@@ -1,5 +1,8 @@
 import express from "express";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, authorizeRoles } from "../middleware/authMiddleware.js";
+import { ADMIN_ONLY } from "../constants/roles.js";
+import { validate } from "../middleware/validate.js";
+import { createNotificationSchema } from "../validators/notification.validator.js";
 import {
     createNotification,
     updateNotification,
@@ -11,11 +14,37 @@ import {
 
 const router = express.Router();
 
-router.post("/", protect, createNotification);
-router.put("/:id", protect, updateNotification);
-router.get("/", protect, getAllNotifications);
+router.post(
+    "/",
+    protect,
+    authorizeRoles(ADMIN_ONLY, { message: "Only admin can create notifications." }),
+    validate(createNotificationSchema, { errorMode: "firstMessage" }),
+    createNotification
+);
+router.put(
+    "/:id",
+    protect,
+    authorizeRoles(ADMIN_ONLY, { message: "Only admin can update notifications." }),
+    updateNotification
+);
+router.get(
+    "/",
+    protect,
+    authorizeRoles(ADMIN_ONLY, { message: "Only admin can view notifications." }),
+    getAllNotifications
+);
 router.get("/active", protect, getActiveNotifications);
-router.patch("/:id/status", protect, inactiveNotification);
-router.delete("/:id", protect, deleteNotification);
+router.patch(
+    "/:id/status",
+    protect,
+    authorizeRoles(ADMIN_ONLY, { message: "Only admin can update notifications." }),
+    inactiveNotification
+);
+router.delete(
+    "/:id",
+    protect,
+    authorizeRoles(ADMIN_ONLY, { message: "Only admin can delete notifications." }),
+    deleteNotification
+);
 
 export default router;

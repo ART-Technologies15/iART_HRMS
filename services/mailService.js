@@ -3,7 +3,10 @@ import mailer from "../utils/mailer.js";
 import fs from "fs";
 import path from "path";
 import mailConfig from "../config/mailConfig.js";
-import moment from "moment-timezone";
+import { toIST } from "../utils/dateTime.js";
+
+const formatDateIST = (value) => (value ? toIST(value).format("DD MMM YYYY") : "-");
+const formatTimeIST = (value) => (value ? toIST(value).format("hh:mm A") : "-");
 
 function renderTemplate(templateName, vars = {}) {
     const file = path.join(process.cwd(), "utils", "mailTemplates", templateName);
@@ -189,27 +192,17 @@ export const sendRegularizationNotification = async (regularization) => {
             department: user.department || "-",
             designation: user.designation || "-",
 
-            attendanceDate: moment(regularization.attendanceDate).format(
-                "DD MMM YYYY"
-            ),
+            attendanceDate: formatDateIST(regularization.attendanceDate),
 
             requestType: regularization.requestType,
 
-            currentPunchIn: regularization.currentPunchIn
-                ? moment(regularization.currentPunchIn).format("hh:mm A")
-                : "-",
+            currentPunchIn: formatTimeIST(regularization.currentPunchIn),
 
-            currentPunchOut: regularization.currentPunchOut
-                ? moment(regularization.currentPunchOut).format("hh:mm A")
-                : "-",
+            currentPunchOut: formatTimeIST(regularization.currentPunchOut),
 
-            requestedPunchIn: moment(
-                regularization.requestedPunchIn
-            ).format("hh:mm A"),
+            requestedPunchIn: formatTimeIST(regularization.requestedPunchIn),
 
-            requestedPunchOut: moment(
-                regularization.requestedPunchOut
-            ).format("hh:mm A"),
+            requestedPunchOut: formatTimeIST(regularization.requestedPunchOut),
 
             reason: regularization.reason,
 
@@ -286,27 +279,17 @@ export const sendRegularizationSelfNotification = async (regularization) => {
                 department: user.department || "-",
                 designation: user.designation || "-",
 
-                attendanceDate: moment(
-                    regularization.attendanceDate
-                ).format("DD MMM YYYY"),
+                attendanceDate: formatDateIST(regularization.attendanceDate),
 
                 requestType: regularization.requestType,
 
-                currentPunchIn: regularization.currentPunchIn
-                    ? moment(regularization.currentPunchIn).format("hh:mm A")
-                    : "-",
+                currentPunchIn: formatTimeIST(regularization.currentPunchIn),
 
-                currentPunchOut: regularization.currentPunchOut
-                    ? moment(regularization.currentPunchOut).format("hh:mm A")
-                    : "-",
+                currentPunchOut: formatTimeIST(regularization.currentPunchOut),
 
-                requestedPunchIn: moment(
-                    regularization.requestedPunchIn
-                ).format("hh:mm A"),
+                requestedPunchIn: formatTimeIST(regularization.requestedPunchIn),
 
-                requestedPunchOut: moment(
-                    regularization.requestedPunchOut
-                ).format("hh:mm A"),
+                requestedPunchOut: formatTimeIST(regularization.requestedPunchOut),
 
                 reason: regularization.reason,
 

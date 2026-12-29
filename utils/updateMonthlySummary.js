@@ -1,30 +1,31 @@
-import moment from "moment";
+import { toIST } from "./dateTime.js";
+
 export const updateMonthlySummary = (attendanceDoc, date) => {
-    const m = moment(date).utcOffset("+05:30");
+    const m = toIST(date);
     const month = m.month() + 1; // 1-12
     const year = m.year();
-  
+
     // Sum all totalHours from records matching same month & year
     const totalSeconds = attendanceDoc.records
-      .filter(r =>
-        moment(r.date).utcOffset("+05:30").month() + 1 === month &&
-        moment(r.date).utcOffset("+05:30").year() === year
-      )
-      .reduce((sum, r) => sum + (r.totalHours || 0), 0);
-  
+        .filter((r) => {
+            const rd = toIST(r.date);
+            return rd.month() + 1 === month && rd.year() === year;
+        })
+        .reduce((sum, r) => sum + (r.totalHours || 0), 0);
+
     // Find existing summary entry
     const summary = attendanceDoc.monthlySummary.find(
-      s => s.month === month && s.year === year
+        (s) => s.month === month && s.year === year
     );
-  
+
     if (summary) {
-      summary.totalHours = totalSeconds;
+        summary.totalHours = totalSeconds;
     } else {
-      attendanceDoc.monthlySummary.push({
-        month,
-        year,
-        totalHours: totalSeconds,
-      });
+        attendanceDoc.monthlySummary.push({
+            month,
+            year,
+            totalHours: totalSeconds,
+        });
     }
-  };
+};
   

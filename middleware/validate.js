@@ -18,10 +18,17 @@ const formatZodIssues = (zodError, source) =>
  * against Zod schemas and writes parsed values onto req.validated (and
  * updates req.body / req.params / req.query safely for Express 5).
  *
+ * Optional `options`:
+ *  - `errorMode: "envelope"` (default): `{ success: false, message: "Validation failed", errors: [...] }`
+ *  - `errorMode: "firstMessage"`: `{ success: false, message: firstIssue.message }` (preserves legacy API responses)
+ *  - `statusCode`: override HTTP status on validation failure (default 400)
+ *
  * @param {{ params?: import("zod").ZodTypeAny, query?: import("zod").ZodTypeAny, body?: import("zod").ZodTypeAny }} schemas
+ * @param {{ errorMode?: "envelope" | "firstMessage", statusCode?: number, extra?: Record<string, unknown> }} [options]
  * @returns {import("express").RequestHandler}
  */
-export const validate = (schemas = {}) => (req, res, next) => {
+export const validate = (schemas = {}, options = {}) => (req, res, next) => {
+    const { errorMode = "envelope", statusCode = 400, extra = {} } = options;
     const errors = [];
     const validated = {
         params: req.params,
@@ -57,7 +64,10 @@ export const validate = (schemas = {}) => (req, res, next) => {
     }
 
     if (errors.length > 0) {
-        return fail(res, "Validation failed", 400, { errors });
+        if (errorMode === "firstMessage") {
+            return fail(res, errors[0].message, statusCode, extra);
+        }
+        return fail(res, "Validation failed", statusCode, { errors, ...extra });
     }
 
     req.validated = validated;

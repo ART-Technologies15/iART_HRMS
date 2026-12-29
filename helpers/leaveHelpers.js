@@ -1,10 +1,7 @@
-import moment from "moment";
-
 import Attendance from "../models/Attendance.js";
 import Leave from "../models/Leaves.js";
 import Calendar from "../models/Calendar.js";
-
-const TIMEZONE = "+05:30";
+import { nowIST, toIST } from "../utils/dateTime.js";
 
 /* =====================================================
    DATE HELPERS
@@ -32,7 +29,7 @@ export const listDays = (start, end) => {
 export const getProvisionMonths = (joiningDate) => {
     if (!joiningDate) return [];
 
-    const joining = moment(joiningDate).utcOffset(TIMEZONE);
+    const joining = toIST(joiningDate);
 
     let month = joining.month() + 1;
     let year = joining.year();
@@ -76,7 +73,7 @@ export const isInProvisionPeriod = (joiningDate, month, year) => {
 ===================================================== */
 
 export const calculateCurrentMonthLeave = async (user) => {
-    const now = moment().utcOffset(TIMEZONE);
+    const now = nowIST();
 
     const monthStart = now.clone().startOf("month");
     const yesterday = now.clone().subtract(1, "day").endOf("day");
@@ -102,10 +99,9 @@ export const calculateCurrentMonthLeave = async (user) => {
     };
 
     // Exclude today's incomplete attendance.
-    const effectiveEnd = moment.min(
-        yesterday,
-        now.clone().endOf("month")
-    );
+    const effectiveEnd = yesterday.isBefore(now.clone().endOf("month"))
+        ? yesterday
+        : now.clone().endOf("month");
 
     if (effectiveEnd.isBefore(monthStart, "day")) {
         return emptyResult;
@@ -116,9 +112,7 @@ export const calculateCurrentMonthLeave = async (user) => {
     let effectiveStart = monthStart.clone();
 
     if (user.joiningDate) {
-        const joining = moment(user.joiningDate)
-            .utcOffset(TIMEZONE)
-            .startOf("day");
+        const joining = toIST(user.joiningDate).startOf("day");
 
         if (joining.isAfter(effectiveStart, "day")) {
             effectiveStart = joining;
@@ -153,7 +147,7 @@ export const calculateCurrentMonthLeave = async (user) => {
     attendance?.records?.forEach((record) => {
         if (!record.punchIn) return;
 
-        const date = moment(record.date).utcOffset(TIMEZONE);
+        const date = toIST(record.date);
 
         if (
             date.month() + 1 !== month ||
@@ -180,7 +174,7 @@ export const calculateCurrentMonthLeave = async (user) => {
 
     approvedLeaves.forEach((leave) => {
         leave.leaveDays.forEach((day) => {
-            const date = moment(day.date).utcOffset(TIMEZONE);
+            const date = toIST(day.date);
 
             if (
                 date.month() + 1 !== month ||

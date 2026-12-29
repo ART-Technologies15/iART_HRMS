@@ -6,6 +6,8 @@ import Leave from "../models/Leaves.js";
 import Calendar from "../models/Calendar.js";
 import CronLog from "../models/cronLogs.js";
 import LeaveBalanceHistory from "../models/LeaveBalanceHistory.js";
+import { isInProvisionPeriod } from "../helpers/leaveHelpers.js";
+import { nowIST, toIST } from "../utils/dateTime.js";
 
 /* ------------------ HELPERS ------------------ */
 function listDays(start, end) {
@@ -36,44 +38,8 @@ async function ensureLeaveInfoForUsers() {
   );
 }
 
-/* ---------- PROVISION PERIOD (3 MONTHS FROM EFFECTIVE JOINING MONTH) ---------- */
-// Joined on/before 15th -> that month counts as provision month 1.
-// Joined after 15th -> provision starts the following month.
-function getProvisionMonths(joiningDate) {
-  const joining = moment(joiningDate).utcOffset("+05:30");
-  const joiningDay = joining.date();
-
-  let startMonth = joining.month() + 1; // 1-based
-  let startYear = joining.year();
-
-  if (joiningDay > 15) {
-    startMonth += 1;
-    if (startMonth > 12) {
-      startMonth = 1;
-      startYear += 1;
-    }
-  }
-
-  const months = [];
-  let m = startMonth;
-  let y = startYear;
-  for (let i = 0; i < 3; i++) {
-    months.push({ month: m, year: y });
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-  }
-  return months;
-}
-
-function isInProvisionPeriod(joiningDate, month, year) {
-  if (!joiningDate) return false;
-  return getProvisionMonths(joiningDate).some(
-    (p) => p.month === month && p.year === year
-  );
-}
+/* ---------- PROVISION PERIOD ---------- */
+// Reused from ../helpers/leaveHelpers.js (isInProvisionPeriod).
 
 async function autoCloseOpenAttendance(userId, userName, rangeStart, rangeEnd) {
   const attendanceDoc = await Attendance.findOne({ userId });
@@ -83,7 +49,7 @@ async function autoCloseOpenAttendance(userId, userName, rangeStart, rangeEnd) {
   let updated = false;
 
   for (const record of attendanceDoc.records) {
-    const recordDate = moment(record.date).utcOffset("+05:30");
+    const recordDate = toIST(record.date);
 
     // Only previous month's records
     if (
@@ -135,7 +101,7 @@ async function autoCloseOpenAttendance(userId, userName, rangeStart, rangeEnd) {
 
 /* ------------------ MAIN LOGIC ------------------ */
 async function processMonthlyLeaveUpdate(triggerSource = "scheduled") {
-  const now = moment().utcOffset("+05:30");
+  const now = nowIST();
 
   console.log(
     `\nLeave cron started (${triggerSource}) at ${now.format(
@@ -199,7 +165,7 @@ async function processMonthlyLeaveUpdate(triggerSource = "scheduled") {
       let userDays = daysOfMonth; // default: full month
 
       if (user.joiningDate) {
-        const joining = moment(user.joiningDate).utcOffset("+05:30").startOf("day");
+        const joining = toIST(user.joiningDate).startOf("day");
 
         // Joined after this month entirely — nothing to process yet
         if (joining.isAfter(rangeEnd, "day")) {
@@ -221,7 +187,7 @@ async function processMonthlyLeaveUpdate(triggerSource = "scheduled") {
 
       attDoc?.records?.forEach((r) => {
         if (!r.punchIn) return;
-        const local = moment(r.date).utcOffset("+05:30");
+        const local = toIST(r.date);
         if (local.month() + 1 !== month || local.year() !== year) return;
         recMap.set(local.format("YYYY-MM-DD"), r);
       });
@@ -239,9 +205,7 @@ async function processMonthlyLeaveUpdate(triggerSource = "scheduled") {
       const leaveMap = new Map();
       approvedLeaves.forEach((l) =>
         l.leaveDays.forEach((d) => {
-          const key = moment(d.date)
-            .utcOffset("+05:30")
-            .format("YYYY-MM-DD");
+          const key = toIST(d.date).format("YYYY-MM-DD");
           leaveMap.set(key, d.type === "half" ? 0.5 : 1);
         })
       );
@@ -254,7 +218,7 @@ async function processMonthlyLeaveUpdate(triggerSource = "scheduled") {
 
       // for (const d of daysOfMonth) {
       for (const d of userDays) {
-        const m = moment(d).utcOffset("+05:30");
+        const m = toIST(d);
         const dateKey = m.format("YYYY-MM-DD");
         const dayNum = m.date();
         const weekday = m.day();
@@ -422,12 +386,12 @@ cron.schedule("5 0 1 * *", async () => {
 
 /* ---------- AUTO-RECOVERY ---------- */
 (async () => {
-  const now = moment().utcOffset("+05:30");
+  const now = nowIST();
   const log = await CronLog.findOne({ name: "monthly-leave-cron" }).lean();
 
   if (!log) return await processMonthlyLeaveUpdate("first-run");
 
-  const lastRun = moment(log.lastRun).utcOffset("+05:30");
+  const lastRun = toIST(log.lastRun);
   if (lastRun.month() !== now.month() || lastRun.year() !== now.year()) {
     return await processMonthlyLeaveUpdate("catch-up");
   }

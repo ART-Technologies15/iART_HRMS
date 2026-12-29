@@ -1,12 +1,11 @@
 // utils/leaveSyncHelpers.js
-import moment from "moment";
 import Leaves from "../models/Leaves.js";
 import LeaveBalance from "../models/LeaveBalance.js";
 import Attendance from "../models/Attendance.js";
 import { updateLeaveBalanceOnLogin } from "./leaveBalanceUtils.js";
+import { startOfDayIST } from "./dateTime.js";
 
-const istDay = (date) =>
-  moment(date).utcOffset("+05:30").startOf("day").toDate();
+const istDay = (date) => startOfDayIST(date).toDate();
 
 /** Find a leave (pending/approved) that includes EXACT date (date-only match) */
 export const findLeaveForExactDate = async (userId, date) => {

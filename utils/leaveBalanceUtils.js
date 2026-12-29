@@ -1,9 +1,9 @@
 // utils/leaveBalanceUtils.js
 import LeaveBalance from "../models/LeaveBalance.js";
-import moment from "moment";
+import { nowIST } from "./dateTime.js";
 
 export const updateLeaveBalanceOnLogin = async (userId) => {
-  const now = moment().utcOffset("+05:30");
+  const now = nowIST();
   const currentMonth = now.month() + 1; // 1-12
   const currentYear = now.year();
 

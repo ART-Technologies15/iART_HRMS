@@ -1,9 +1,11 @@
+import { ADMIN_HR_ROLES } from "./roles.js";
+
 /**
  * Domain constants for the Projects & Tasks module.
  * All enum values, default statuses, and activity action names live here.
  */
 
-export const FULL_ACCESS_ROLES = Object.freeze(["admin", "hr"]);
+export const FULL_ACCESS_ROLES = ADMIN_HR_ROLES;
 
 export const PROJECT_STATUS = Object.freeze([
     "planning",

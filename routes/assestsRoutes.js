@@ -1,16 +1,32 @@
 import express from "express";
-import { createAsset, getAllAssets, getAssetById, updateAsset, deleteAsset, assignAsset, returnAsset, transferAsset, getAssignedAssets, toggleAssetStatus, getEmployeeAssets, getAssetHistory, getAssetDashboard } from "../controller/assestsController.js";
-import { protect } from "../middleware/authMiddleware.js";
 import multer from "multer";
+import {
+    createAsset,
+    getAllAssets,
+    getAssetById,
+    updateAsset,
+    deleteAsset,
+    assignAsset,
+    returnAsset,
+    transferAsset,
+    getAssignedAssets,
+    toggleAssetStatus,
+    getEmployeeAssets,
+    getAssetHistory,
+    getAssetDashboard,
+} from "../controller/assestsController.js";
+import { protect } from "../middleware/authMiddleware.js";
+import { validate } from "../middleware/validate.js";
+import {
+    assetIdParamSchema,
+    assignAssetSchema,
+    createAssetSchema,
+} from "../validators/asset.validator.js";
 
 const router = express.Router();
 const storage = multer.memoryStorage();
 
 export const upload = multer({ storage });
-
-const uploadFields = upload.fields([
-    { name: "file", maxCount: 1 },
-]);
 
 /* ==========================================================
    Dashboard
@@ -20,17 +36,17 @@ router.get("/dashboard", protect, getAssetDashboard);
 /* ==========================================================
    Inventory
 ========================================================== */
-router.post("/", protect, createAsset);
+router.post("/", protect, validate(createAssetSchema, { errorMode: "firstMessage" }), createAsset);
 router.get("/", protect, getAllAssets);
-router.get("/:id", getAssetById);
+router.get("/:id", validate(assetIdParamSchema, { errorMode: "firstMessage" }), getAssetById);
 router.put("/:id", protect, updateAsset);
-router.delete("/:id", protect, deleteAsset);
-router.patch("/toggle-status/:id", protect, toggleAssetStatus);
+router.delete("/:id", protect, validate(assetIdParamSchema, { errorMode: "firstMessage" }), deleteAsset);
+router.patch("/toggle-status/:id", protect, validate(assetIdParamSchema, { errorMode: "firstMessage" }), toggleAssetStatus);
 
 /* ==========================================================
    Assignment
 ========================================================== */
-router.post("/assign/:id", protect, assignAsset);
+router.post("/assign/:id", protect, validate(assignAssetSchema, { errorMode: "firstMessage" }), assignAsset);
 router.post("/return/:id", protect, returnAsset);
 router.post("/transfer/:id", protect, transferAsset);
 

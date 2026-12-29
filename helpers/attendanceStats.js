@@ -1,6 +1,5 @@
-import moment from "moment";
+import { nowIST as getNowIST, toIST } from "../utils/dateTime.js";
 
-const IST = "+05:30";
 const ONTIME_LIMIT_MINUTES = 600; // 10:20 AM IST
 
 // true  = compare through today (today's punch-in counts)
@@ -20,13 +19,13 @@ const recordSeconds = (r) => {
 // Stats for one month, only counting days 1..cutoffDay
 const summarize = (records, month, year, cutoffDay) => {
     const inRange = records.filter((r) => {
-        const d = moment(r.date).utcOffset(IST);
+        const d = toIST(r.date);
         return d.month() + 1 === month && d.year() === year && d.date() <= cutoffDay;
     });
 
     const withPunch = inRange.filter((r) => r.punchIn);
     const onTime = withPunch.filter((r) => {
-        const t = moment(r.punchIn).utcOffset(IST); // IST, not the server's timezone
+        const t = toIST(r.punchIn); // IST, not the server's timezone
         return t.hours() * 60 + t.minutes() <= ONTIME_LIMIT_MINUTES;
     }).length;
 
@@ -46,7 +45,7 @@ const round1 = (n) => Math.round(n * 10) / 10;
 const relChange = (curr, prev) => (prev ? round1(((curr - prev) / prev) * 100) : 0);
 
 // Pure function (no DB, no req/res): records + "now" -> dashboard numbers
-export const buildDashboardStats = (records = [], nowIST = moment().utcOffset(IST)) => {
+export const buildDashboardStats = (records = [], nowIST = getNowIST()) => {
     const month = nowIST.month() + 1;
     const year = nowIST.year();
 

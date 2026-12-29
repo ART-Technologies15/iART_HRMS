@@ -1,13 +1,12 @@
 // utils/autoLeaveFromAttendance.js
-import moment from "moment";
 import LeaveBalance from "../models/LeaveBalance.js";
 import Leaves from "../models/Leaves.js";
 import Attendance from "../models/Attendance.js";
 import { updateLeaveBalanceOnLogin } from "./leaveBalanceUtils.js";
+import { startOfDayIST } from "./dateTime.js";
 
 // Normalize date to start-of-day IST
-const normalizeIST = (date) =>
-  moment(date).utcOffset("+05:30").startOf("day").toDate();
+const normalizeIST = (date) => startOfDayIST(date).toDate();
 
 export const autoDeductLeaveForDate = async ({
   userId,

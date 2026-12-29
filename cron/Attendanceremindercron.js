@@ -1,7 +1,7 @@
 import cron from "node-cron";
-import moment from "moment";
 import User from "../models/Users.js";
 import Notification from "../models/Notification.js";
+import { IST_TIMEZONE, nowIST } from "../utils/dateTime.js";
 
 /* ------------------------------------------------------------------ */
 /*  ATTENDANCE CHECK REMINDER                                         */
@@ -15,7 +15,7 @@ import Notification from "../models/Notification.js";
 /* ------------------------------------------------------------------ */
 
 async function createAttendanceCheckNotification(triggerSource = "scheduled") {
-    const now = moment().utcOffset("+05:30");
+    const now = nowIST();
     console.log(
         `\nAttendance reminder cron started (${triggerSource}) at ${now.format(
             "DD MMM YYYY HH:mm"
@@ -36,6 +36,7 @@ async function createAttendanceCheckNotification(triggerSource = "scheduled") {
     // avoid creating a duplicate for the same month if the server restarts
     // during the 26th-29th window
     const existing = await Notification.findOne({
+        title: "Attendance Check Reminder",
         active: true,
         dateFrom: {
             $gte: now.clone().startOf("month").toDate(),
@@ -71,12 +72,12 @@ cron.schedule(
     async () => {
         await createAttendanceCheckNotification("scheduled");
     },
-    { timezone: "Asia/Kolkata" }
+    { timezone: IST_TIMEZONE }
 );
 
 /* ---------- AUTO-RECOVERY: catch up if server was down on the 26th ---------- */
 (async () => {
-    const now = moment().utcOffset("+05:30");
+    const now = nowIST();
     const day = now.date();
 
     if (day < 26 || day > 29) return;
@@ -87,6 +88,7 @@ cron.schedule(
     if (!admin) return;
 
     const existing = await Notification.findOne({
+        title: "Attendance Check Reminder",
         active: true,
         dateFrom: {
             $gte: now.clone().startOf("month").toDate(),

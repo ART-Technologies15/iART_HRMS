@@ -1,5 +1,4 @@
 import express from "express";
-
 import {
     createClientAddress,
     getClientAddresses,
@@ -7,22 +6,29 @@ import {
     updateClientAddress,
     deleteClientAddress,
 } from "../controller/clientAddressBook.controller.js";
-
-// Import your existing authentication middleware if required
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, authorizeRoles } from "../middleware/authMiddleware.js";
+import { ADMIN_ONLY } from "../constants/roles.js";
+import { validate } from "../middleware/validate.js";
+import {
+    clientIdParamSchema,
+    createClientAddressSchema,
+    updateClientAddressSchema,
+} from "../validators/clientAddressBook.validator.js";
 
 const router = express.Router();
 
 router.use(protect);
+router.use(
+    authorizeRoles(ADMIN_ONLY, {
+        message: "Only Admin can access the Client Address Book",
+        caseInsensitive: true,
+    })
+);
 
-router.post("/", createClientAddress);
-
+router.post("/", validate(createClientAddressSchema, { errorMode: "firstMessage" }), createClientAddress);
 router.get("/", getClientAddresses);
-
-router.get("/:id", getClientAddressById);
-
-router.patch("/:id", updateClientAddress);
-
-router.delete("/:id", deleteClientAddress);
+router.get("/:id", validate(clientIdParamSchema, { errorMode: "firstMessage" }), getClientAddressById);
+router.patch("/:id", validate(updateClientAddressSchema, { errorMode: "firstMessage" }), updateClientAddress);
+router.delete("/:id", validate(clientIdParamSchema, { errorMode: "firstMessage" }), deleteClientAddress);
 
 export default router;
