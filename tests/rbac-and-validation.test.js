@@ -11,21 +11,21 @@ import {
     isAdminOrHr,
     isHr,
 } from "../constants/roles.js";
-import { authorizeRoles } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/hrms/rbacMiddleware.js";
 import { validate } from "../middleware/validate.js";
-import { broadcastMailSchema } from "../validators/mail.validator.js";
-import { saveCalendarMonthSchema, generateWeekendsSchema } from "../validators/calendar.validator.js";
-import { createNotificationSchema } from "../validators/notification.validator.js";
+import { broadcastMailSchema } from "../validators/hrms/mail.validator.js";
+import { saveCalendarMonthSchema, generateWeekendsSchema } from "../validators/hrms/calendar.validator.js";
+import { createNotificationSchema } from "../validators/hrms/notification.validator.js";
 import {
     clientIdParamSchema,
     createClientAddressSchema,
-} from "../validators/clientAddressBook.validator.js";
-import { applyLeaveSchema, updatePendingLeaveSchema } from "../validators/leave.validator.js";
-import { createAssetSchema, assetIdParamSchema } from "../validators/asset.validator.js";
+} from "../validators/hrms/clientAddressBook.validator.js";
+import { applyLeaveSchema, updatePendingLeaveSchema } from "../validators/hrms/leave.validator.js";
+import { createAssetSchema, assetIdParamSchema } from "../validators/hrms/asset.validator.js";
 import {
     updateAttendanceSchema,
     reviewRegularizationSchema,
-} from "../validators/attendance.validator.js";
+} from "../validators/hrms/attendance.validator.js";
 import {
     createClientInvoiceSchema,
     letterIdParamSchema,
@@ -34,14 +34,14 @@ import {
 import {
     canRemoveFeedback,
     buildFeedbackRemovalFilter,
-} from "../policies/feedback.policy.js";
-import { isAdminOrOwner, isLeaveOwner } from "../policies/leave.policy.js";
-import { canViewTodo, canEditTodoDetails, canDeleteTodo } from "../policies/todo.policy.js";
+} from "../policies/hrms/feedback.policy.js";
+import { isAdminOrOwner, isLeaveOwner } from "../policies/hrms/leave.policy.js";
+import { canViewTodo, canEditTodoDetails, canDeleteTodo } from "../policies/hrms/todo.policy.js";
 import {
     canViewDashboardStats,
     canUpdateRegularization,
     canViewRegularizationById,
-} from "../policies/attendance.policy.js";
+} from "../policies/hrms/attendance.policy.js";
 import {
     canUpdateUserProfile,
     isHrTargetingAdmin,

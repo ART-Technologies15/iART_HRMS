@@ -1,11 +1,11 @@
 import dotenv from "dotenv";
 import mongoose from "mongoose";
-import Project from "../models/Project.js";
-import ProjectStatus from "../models/ProjectStatus.js";
-import Task from "../models/Task.js";
-import TaskAssignment from "../models/Taskassignment.js";
-import Activity from "../models/Activity.js";
-import { DEFAULT_PROJECT_STATUSES } from "../constants/projectConstants.js";
+import Project from "../models/project-management/Project.js";
+import ProjectStatus from "../models/project-management/ProjectStatus.js";
+import Task from "../models/project-management/Task.js";
+import TaskAssignment from "../models/project-management/Taskassignment.js";
+import Activity from "../models/project-management/Activity.js";
+import { DEFAULT_PROJECT_STATUSES } from "../constants/project-management/projectConstants.js";
 
 dotenv.config();
 

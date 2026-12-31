@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import moment from "moment-timezone";
 
 import { updateMonthlySummary } from "../utils/updateMonthlySummary.js";
-import { buildDashboardStats } from "../helpers/attendanceStats.js";
-import { getProvisionMonths, isInProvisionPeriod } from "../helpers/leaveHelpers.js";
+import { buildDashboardStats } from "../helpers/hrms/attendanceStats.js";
+import { getProvisionMonths, isInProvisionPeriod } from "../helpers/hrms/leaveHelpers.js";
 import { buildPaginationMeta, parsePageParams } from "../utils/pagination.js";
 import { buildSearchRegex, parseJsonOrThrow, safeJsonParse } from "../utils/request.js";
 import { formatDateKeyIST, nowIST, startOfDayIST, toIST } from "../utils/dateTime.js";

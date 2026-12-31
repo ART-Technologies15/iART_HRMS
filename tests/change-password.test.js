@@ -4,8 +4,8 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
 import User from "../models/Users.js";
-import authRoutes from "../routes/authRoutes.js";
-import { changeUserPassword } from "../controller/authController.js";
+import authRoutes from "../routes/hrms/authRoutes.js";
+import { changeUserPassword } from "../controller/hrms/authController.js";
 import { validate } from "../middleware/validate.js";
 import { changeUserPasswordSchema } from "../validators/auth.validator.js";
 

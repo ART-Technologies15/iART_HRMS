@@ -1,15 +1,12 @@
 import { z } from "zod";
-import { PROJECT_LIMITS } from "../config/projectPolicy.js";
-import { HEX_COLOR_REGEX, STATUS_KEY_REGEX } from "../constants/projectConstants.js";
 
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
 /**
- * Deduplicate an array of IDs (ObjectId or string) while preserving order.
- *
- * @param {Array<string | import("mongoose").Types.ObjectId>} [ids=[]]
- * @returns {string[]}
+ * Common Zod validation helpers shared by HRMS and Project Management.
+ * Must NEVER import from hrms/ or project-management/ subfolders.
  */
+
 export const uniqueIds = (ids = []) => {
     const seen = new Set();
     const out = [];
@@ -33,12 +30,6 @@ export const optionalObjectIdSchema = z.preprocess(
     objectIdSchema.nullable().optional()
 );
 
-/**
- * Trimmed non-empty string schema with configurable length bounds.
- *
- * @param {number} max
- * @param {number} [min=1]
- */
 export const trimmedString = (max, min = 1) =>
     z
         .string()
@@ -46,11 +37,6 @@ export const trimmedString = (max, min = 1) =>
         .min(min, min === 1 ? "Field is required" : `Must be at least ${min} characters`)
         .max(max, `Must be ${max} characters or less`);
 
-/**
- * Optional trimmed string that preserves empty strings when provided or defaults cleanly.
- *
- * @param {number} max
- */
 export const optionalTrimmedString = (max) =>
     z.string().trim().max(max, `Must be ${max} characters or less`).optional();
 
@@ -79,45 +65,25 @@ export const booleanishSchema = z.preprocess((val) => {
     return val;
 }, z.boolean({ error: "Must be a boolean" }).optional());
 
-export const paginationQuerySchema = z.object({
-    page: z.preprocess(
-        (v) => (v === undefined || v === "" ? 1 : Number(v)),
-        z.number().int().min(1).default(1)
-    ),
-    limit: z.preprocess(
-        (v) => {
-            if (v === undefined || v === "") return PROJECT_LIMITS.DEFAULT_PAGE_LIMIT;
-            const n = Number(v);
-            if (!Number.isFinite(n)) return v;
-            return Math.min(Math.max(Math.trunc(n), 1), PROJECT_LIMITS.MAX_PAGE_LIMIT);
-        },
-        z.number().int().min(1).max(PROJECT_LIMITS.MAX_PAGE_LIMIT).default(PROJECT_LIMITS.DEFAULT_PAGE_LIMIT)
-    ),
-});
+export const createPaginationQuerySchema = ({ defaultLimit = 20, maxLimit = 100 } = {}) =>
+    z.object({
+        page: z.preprocess(
+            (v) => (v === undefined || v === "" ? 1 : Number(v)),
+            z.number().int().min(1).default(1)
+        ),
+        limit: z.preprocess(
+            (v) => {
+                if (v === undefined || v === "") return defaultLimit;
+                const n = Number(v);
+                if (!Number.isFinite(n)) return v;
+                return Math.min(Math.max(Math.trunc(n), 1), maxLimit);
+            },
+            z.number().int().min(1).max(maxLimit).default(defaultLimit)
+        ),
+    });
+
+export const paginationQuerySchema = createPaginationQuerySchema();
 
 export const uniqueObjectIdsSchema = z
     .array(objectIdSchema)
     .transform((arr) => uniqueIds(arr));
-
-export const statusKeySchema = z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(STATUS_KEY_REGEX, "Invalid status key format");
-
-export const hexColorSchema = z
-    .string()
-    .trim()
-    .regex(HEX_COLOR_REGEX, "Color must be a valid hex code (e.g. #64748b)");
-
-export const tagsSchema = z
-    .array(
-        z
-            .string()
-            .trim()
-            .toLowerCase()
-            .min(1, "Tag cannot be empty")
-            .max(PROJECT_LIMITS.MAX_TAG_LENGTH)
-    )
-    .max(PROJECT_LIMITS.MAX_TAGS_COUNT)
-    .transform((arr) => [...new Set(arr)]);

@@ -6,7 +6,7 @@ import mailer from "../utils/mailer.js";
 import {
     sendRegularizationNotification,
     sendRegularizationSelfNotification,
-} from "../services/mailService.js";
+} from "../services/hrms/mailService.js";
 
 const chainable = (val) => ({
     select() {

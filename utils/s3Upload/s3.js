@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 dotenv.config({ quiet: true });
-import { S3Client, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand, } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 
 const s3Client = new S3Client({
@@ -15,8 +15,13 @@ const s3Client = new S3Client({
 const shouldConvertToWebp = (mimeType = "") =>
   mimeType.startsWith("image/") && mimeType !== "image/webp";
 
+const normalizePrefix = (prefix = "iART") =>
+  String(prefix || "iART")
+    .trim()
+    .replace(/^\/+|\/+$/g, "") || "iART";
+
 export async function uploadToS3(buffer, fileName, mimeType, options = {}) {
-  const { convertToWebp = true } = options;
+  const { convertToWebp = true, prefix = "iART" } = options;
 
   let safeFileName = decodeURIComponent(fileName)
     .replace(/\s+/g, "_")
@@ -47,21 +52,18 @@ export async function uploadToS3(buffer, fileName, mimeType, options = {}) {
     }
   }
 
+  const keyPrefix = normalizePrefix(prefix);
   const params = {
     Bucket: process.env.AWS_S3_BUCKET_NAME,
-    Key: `iART/${Date.now()}_${safeFileName}`,
+    Key: `${keyPrefix}/${Date.now()}_${safeFileName}`,
     Body: body,
     ContentType: contentType,
   };
 
-  try {
-    const command = new PutObjectCommand(params);
-    await s3Client.send(command);
-    const url = `https://${process.env.AWS_S3_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${params.Key}`;
-    return { Location: url, Key: params.Key, mimeType: contentType, size: body.length };
-  } catch (error) {
-    throw error;
-  }
+  const command = new PutObjectCommand(params);
+  await s3Client.send(command);
+  const url = `https://${process.env.AWS_S3_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${params.Key}`;
+  return { Location: url, Key: params.Key, mimeType: contentType, size: body.length };
 }
 
 export async function deleteS3File(fileUrl) {
@@ -97,4 +99,4 @@ export async function deleteS3File(fileUrl) {
     console.error(`❌ Error deleting ${fileUrl} from S3:`, error.message);
     throw new Error(`Failed to delete from S3: ${error.message}`);
   }
-};
+}

@@ -1,19 +1,10 @@
 import express from "express";
 import dotenv from "dotenv";
-import connectDB from "./db/dbConnect.js";
-import authRoutes from "./routes/authRoutes.js";
-import attendanceRoutes from "./routes/attendanceRoutes.js";
-import leaveRoutes from "./routes/leaveRoutes.js";
-import calendarRoutes from "./routes/calendarRoutes.js";
-import mailRoutes from "./routes/mailRoutes.js";
-import notificationRoutes from "./routes/notificationRoutes.js";
-import assestsRoutes from "./routes/assestsRoutes.js";
-import projectRoutes from "./routes/projectRoutes.js";
-import todoRoutes from "./routes/todo.routes.js";
-import clientAddressBookRoutes from "./routes/clientAddressBook.routes.js";
-import feedbackRoutes from "./routes/feedback.routes.js";
 import cors from "cors";
-import morgan from "morgan";
+import connectDB from "./db/dbConnect.js";
+import hrmsRoutes from "./routes/hrms/index.js";
+import pmRoutes from "./routes/project-management/index.js";
+import legacyProjectRoutes from "./routes/project-management/projectRoutes.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
@@ -36,26 +27,27 @@ if (process.env.TRUST_PROXY !== undefined) {
   app.set("trust proxy", trustProxyValue);
 }
 
-// app.use(morgan("common"));
 app.use(cors());
 app.use(express.json());
 app.use("/api", apiLimiter);
 
-import "./cron/leaveCalculator.js";
-import "./cron/Attendanceremindercron.js";
-// routes
-app.use("/api/auth", authRoutes);
-app.use("/api/attendance", attendanceRoutes);
-app.use("/api/leave", leaveRoutes);
-app.use("/api/calendar", calendarRoutes);
-app.use("/api/mail", mailRoutes);
-app.use("/api/notifications", notificationRoutes);
-app.use("/api/assests", assestsRoutes);
-app.use("/api/project", projectRoutes);
-app.use("/api/todo", todoRoutes);
-app.use("/api/client-address-book", clientAddressBookRoutes);
-app.use("/api/feedback", feedbackRoutes);
-app.get("/", (req, res) => res.send("Attendance Portal API is running"));
+// HRMS cron jobs stay on the HRMS side
+import "./cron/hrms/leaveCalculator.js";
+import "./cron/hrms/Attendanceremindercron.js";
+
+// Mount HRMS routes (exact legacy prefixes preserved)
+app.use("/api", hrmsRoutes);
+
+// Mount Project Management routes under /api/pm
+app.use("/api/pm", pmRoutes);
+
+// Rollout switch: keep legacy /api/project alive until PROJECTS_ENABLED=false.
+// Delete these lines in Phase 6 cleanup once all clients use /api/pm.
+if (process.env.PROJECTS_ENABLED !== "false") {
+  app.use("/api/project", legacyProjectRoutes);
+}
+
+app.get("/", (req, res) => res.send("Attendance Portal & Project Management API is running"));
 
 // Global error-handling middleware
 app.use(errorHandler);

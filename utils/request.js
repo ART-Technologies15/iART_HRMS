@@ -63,9 +63,9 @@ export const getUploadedFiles = (req) => {
  * @param {Express.Multer.File | undefined | null} file
  * @returns {Promise<string | null>}
  */
-export const uploadSingleFileToS3 = async (file) => {
+export const uploadSingleFileToS3 = async (file, options = {}) => {
     if (!file) return null;
-    const result = await uploadToS3(file.buffer, file.originalname, file.mimetype);
+    const result = await uploadToS3(file.buffer, file.originalname, file.mimetype, options);
     return result?.Location || null;
 };
 

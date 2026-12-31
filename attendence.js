@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import moment from "moment-timezone";
 import User from "./models/Users.js";
-import Attendance from "./models/Attendance.js";
+import Attendance from "./models/hrms/Attendance.js";
 
 // ===== UPDATE MONGO URI =====
 const MONGO_URI = "mongodb://localhost:27017/attendacePortal";

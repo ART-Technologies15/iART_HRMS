@@ -29,9 +29,7 @@ const getRoutesFromExpressRouter = (router) => {
 
 const parseRoutesFromGitSource = (source) => {
     const out = [];
-    // Normalize multiline calls like router.post(\n  "/path", ...
     const normalized = source.replace(/\r?\n/g, " ");
-    // Handle router.route("/path").get(...).post(...).patch(...).delete(...)
     for (const m of normalized.matchAll(/router\.route\(\s*["'`]([^"'`]+)["'`]\s*\)((?:\s*\.\s*(?:get|post|put|patch|delete)\([^;]*?\))+)/g)) {
         const routePath = m[1];
         const chain = m[2];
@@ -39,7 +37,6 @@ const parseRoutesFromGitSource = (source) => {
             out.push(`${cm[1].toUpperCase()} ${routePath}`);
         }
     }
-    // Handle router.<method>("/path", ...)
     for (const m of normalized.matchAll(/router\.(get|post|put|patch|delete)\s*\(\s*["'`]([^"'`]+)["'`]/g)) {
         out.push(`${m[1].toUpperCase()} ${m[2]}`);
     }
@@ -49,53 +46,66 @@ const parseRoutesFromGitSource = (source) => {
 const gitShow = (relPath) =>
     execFileSync("git", ["show", `HEAD:${relPath}`], { encoding: "utf8" });
 
+const CONTROLLER_MAP = [
+    ...fs.readdirSync("controller/hrms").filter((f) => f.endsWith(".js")).map((f) => [`controller/${f}`, `controller/hrms/${f}`]),
+    ...fs
+        .readdirSync("controller/project-management")
+        .filter((f) => f.endsWith(".js") && !["pmAuthController.js", "projectSummaryController.js"].includes(f))
+        .map((f) => [`controller/${f}`, `controller/project-management/${f}`]),
+].sort();
+
+const ROUTE_MAP = [
+    ...fs.readdirSync("routes/hrms").filter((f) => f.endsWith(".js") && f !== "index.js").map((f) => [`routes/${f}`, `routes/hrms/${f}`]),
+    ["routes/projectRoutes.js", "routes/project-management/projectRoutes.js"],
+].sort();
+
+// Intentional additive routes introduced by the split & client-access plan
+const ALLOWED_NEW_ROUTES = {
+    "routes/hrms/clientAddressBook.routes.js": new Set([
+        "PATCH /:id/password",
+        "PATCH /:id/status",
+    ]),
+    "routes/project-management/projectRoutes.js": new Set([
+        "GET /summary",
+        "GET /summary/clients/:clientId/usage",
+    ]),
+};
+
+const ALLOWED_NEW_CONTROLLER_EXPORTS = {
+    "controller/hrms/clientAddressBook.controller.js": new Set([
+        "setClientPassword",
+        "toggleClientStatus",
+    ]),
+};
+
 describe("Controller export parity vs git HEAD", () => {
-    const controllerFiles = fs
-        .readdirSync("controller")
-        .filter((f) => f.endsWith(".js"))
-        .sort();
+    for (const [oldRel, newRel] of CONTROLLER_MAP) {
+        it(`${newRel} preserves all exported functions from ${oldRel}`, () => {
+            const oldExports = extractExports(gitShow(oldRel));
+            const newExports = extractExports(fs.readFileSync(newRel, "utf8"));
+            const allowed = ALLOWED_NEW_CONTROLLER_EXPORTS[newRel] || new Set();
+            const filtered = newExports.filter((e) => !allowed.has(e));
 
-    for (const file of controllerFiles) {
-        it(`controller/${file} preserves all exported functions`, () => {
-            const oldSource = gitShow(`controller/${file}`);
-            const newSource = fs.readFileSync(path.join("controller", file), "utf8");
-            const oldExports = extractExports(oldSource);
-            const newExports = extractExports(newSource);
-
-            assert.deepEqual(
-                newExports,
-                oldExports,
-                `Export mismatch in controller/${file}`
-            );
+            assert.deepEqual(filtered, oldExports, `Export mismatch in ${newRel}`);
         });
     }
 });
 
 describe("Route table parity vs git HEAD (exact methods, paths, and ordering)", () => {
-    const routeFiles = fs
-        .readdirSync("routes")
-        .filter((f) => f.endsWith(".js"))
-        .sort();
+    for (const [oldRel, newRel] of ROUTE_MAP) {
+        it(`${newRel} preserves every route method and path from ${oldRel}`, async () => {
+            const oldRoutes = parseRoutesFromGitSource(gitShow(oldRel)).sort();
+            const mod = await import(`../${newRel}`);
+            const newRoutes = getRoutesFromExpressRouter(mod.default);
+            const allowed = ALLOWED_NEW_ROUTES[newRel] || new Set();
+            const filtered = newRoutes.filter((r) => !allowed.has(r)).sort();
 
-    for (const file of routeFiles) {
-        it(`routes/${file} preserves every route method and path`, async () => {
-            const oldSource = gitShow(`routes/${file}`);
-            const oldRoutes = parseRoutesFromGitSource(oldSource).sort();
-
-            const mod = await import(`../routes/${file}`);
-            const router = mod.default;
-            const newRoutes = getRoutesFromExpressRouter(router).sort();
-
-            assert.deepEqual(
-                newRoutes,
-                oldRoutes,
-                `Route mismatch in routes/${file}`
-            );
+            assert.deepEqual(filtered, oldRoutes, `Route mismatch in ${newRel}`);
         });
     }
 
     it("preserves critical Express route ordering for shadowed dynamic params", async () => {
-        const projectRouter = (await import("../routes/projectRoutes.js")).default;
+        const projectRouter = (await import("../routes/project-management/projectRoutes.js")).default;
         const projectRoutes = getRoutesFromExpressRouter(projectRouter);
         assert.ok(
             projectRoutes.indexOf("GET /projects/my") <
@@ -108,7 +118,7 @@ describe("Route table parity vs git HEAD (exact methods, paths, and ordering)", 
             "/statuses/reorder must stay before /statuses/:key"
         );
 
-        const authRouter = (await import("../routes/authRoutes.js")).default;
+        const authRouter = (await import("../routes/hrms/authRoutes.js")).default;
         const authRoutes = getRoutesFromExpressRouter(authRouter);
         assert.ok(
             authRoutes.indexOf("GET /getProfile") < authRoutes.indexOf("DELETE /:id"),
@@ -119,7 +129,7 @@ describe("Route table parity vs git HEAD (exact methods, paths, and ordering)", 
             "/getAllUsers must stay before /:id"
         );
 
-        const todoRouter = (await import("../routes/todo.routes.js")).default;
+        const todoRouter = (await import("../routes/hrms/todo.routes.js")).default;
         const todoRoutes = getRoutesFromExpressRouter(todoRouter);
         assert.ok(
             todoRoutes.indexOf("GET /stats") < todoRoutes.indexOf("GET /:id"),
