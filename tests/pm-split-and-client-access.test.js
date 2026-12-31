@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import User from "../models/Users.js";
 import ClientAddressBook from "../models/ClientAddressBook.js";
 import Project from "../models/project-management/Project.js";
+import ProjectStatus from "../models/project-management/ProjectStatus.js";
 import Task from "../models/project-management/Task.js";
 import TaskComment from "../models/project-management/Taskcomment.js";
 import ProjectMember from "../models/project-management/Projectmember.js";
@@ -43,6 +44,7 @@ import {
 } from "../policies/project-management/task.policy.js";
 import * as clientService from "../services/hrms/clientAddressBook.service.js";
 import * as projectSummaryService from "../services/project-management/projectSummary.service.js";
+import * as projectService from "../services/project-management/project.service.js";
 import { getEligibleUserIds } from "../services/project-management/projectAccess.service.js";
 
 const OID = () => new mongoose.Types.ObjectId();
@@ -475,5 +477,52 @@ describe("Read-only Project Summary API", () => {
             () => projectSummaryService.getProjectSummary({ _id: OID(), role: "employee" }),
             (err) => err.statusCode === 403
         );
+    });
+});
+
+describe("Auto-generated sequential project codes", () => {
+    it("starts at IART-PROJ-1 and increments from highest existing (including archived)", async () => {
+        let capturedPipeline = null;
+        mock.method(Project, "aggregate", async (pipeline) => {
+            capturedPipeline = pipeline;
+            return [];
+        });
+        assert.equal(await projectService.generateNextProjectCode(), "IART-PROJ-1");
+        assert.equal(
+            "isArchived" in (capturedPipeline[0]?.$match || {}),
+            false,
+            "Must include soft-deleted (isArchived: true) projects"
+        );
+
+        mock.method(Project, "aggregate", async () => [{ codeNumber: 9 }]);
+        assert.equal(await projectService.generateNextProjectCode(), "IART-PROJ-10");
+    });
+
+    it("ignores frontend code and retries on duplicate code race during createProject", async () => {
+        let aggCalls = 0;
+        mock.method(Project, "aggregate", async () => {
+            aggCalls += 1;
+            return [{ codeNumber: aggCalls }]; // 1 -> IART-PROJ-2, then 2 -> IART-PROJ-3
+        });
+
+        const seenCodes = [];
+        mock.method(Project, "create", async (doc) => {
+            seenCodes.push(doc.code);
+            if (seenCodes.length === 1) {
+                const err = new Error("E11000 duplicate key error on code");
+                err.code = 11000;
+                err.keyPattern = { code: 1 };
+                throw err;
+            }
+            return { _id: OID(), ...doc };
+        });
+        mock.method(ProjectStatus, "insertMany", async () => []);
+
+        const created = await projectService.createProject(
+            { _id: OID(), role: "admin" },
+            { name: "Next Project", code: "CUSTOM-SHOULD-BE-IGNORED", assignmentType: "all" }
+        );
+        assert.deepEqual(seenCodes, ["IART-PROJ-2", "IART-PROJ-3"]);
+        assert.equal(created.code, "IART-PROJ-3");
     });
 });

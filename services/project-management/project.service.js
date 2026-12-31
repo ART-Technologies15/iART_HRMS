@@ -83,6 +83,43 @@ export const syncProjectMembers = async (project, memberIds, actorId) => {
     return { total: validIds.size, removed: toRemove.length };
 };
 
+const PROJECT_CODE_PREFIX = "IART-PROJ-";
+const PROJECT_CODE_REGEX = /^IART-PROJ-\d+$/i;
+const MAX_CODE_RETRIES = 3;
+
+/**
+ * Generate the next sequential project code (IART-PROJ-1, IART-PROJ-2, ...).
+ * Intentionally includes soft-deleted (isArchived: true) projects so numbers are never reused.
+ */
+export const generateNextProjectCode = async () => {
+    const prefixLength = PROJECT_CODE_PREFIX.length;
+    const [last] = await projectRepo.aggregate([
+        {
+            $match: {
+                code: { $regex: PROJECT_CODE_REGEX },
+            },
+        },
+        {
+            $addFields: {
+                codeNumber: {
+                    $toInt: {
+                        $substrCP: [
+                            "$code",
+                            prefixLength,
+                            { $subtract: [{ $strLenCP: "$code" }, prefixLength] },
+                        ],
+                    },
+                },
+            },
+        },
+        { $sort: { codeNumber: -1 } },
+        { $limit: 1 },
+    ]);
+
+    const nextNumber = last?.codeNumber ? last.codeNumber + 1 : 1;
+    return `${PROJECT_CODE_PREFIX}${nextNumber}`;
+};
+
 /**
  * Create a new project, seed its 5 default statuses (rolling back project
  * creation if status seeding fails), and add initial members.
@@ -95,21 +132,37 @@ export const createProject = async (user, payload) => {
     const manager = payload.manager ?? payload.managerId ?? null;
     const assignmentType = payload.assignmentType ?? "specific";
 
-    const project = await projectRepo.create({
-        name: payload.name,
-        code: payload.code,
-        description: payload.description ?? "",
-        status: payload.status ?? "planning",
-        priority: payload.priority ?? "medium",
-        startDate: payload.startDate ?? null,
-        endDate: payload.endDate ?? null,
-        department: payload.department ?? null,
-        client: payload.client ?? null,
-        manager,
-        assignmentType,
-        tags: payload.tags ?? [],
-        createdBy: user._id,
-    });
+    // Always generate project code on the backend; ignore any code sent by frontend.
+    let project;
+    for (let attempt = 1; attempt <= MAX_CODE_RETRIES; attempt += 1) {
+        const code = await generateNextProjectCode();
+        try {
+            project = await projectRepo.create({
+                name: payload.name,
+                code,
+                description: payload.description ?? "",
+                status: payload.status ?? "planning",
+                priority: payload.priority ?? "medium",
+                startDate: payload.startDate ?? null,
+                endDate: payload.endDate ?? null,
+                department: payload.department ?? null,
+                client: payload.client ?? null,
+                manager,
+                assignmentType,
+                tags: payload.tags ?? [],
+                createdBy: user._id,
+            });
+            break;
+        } catch (err) {
+            const isDuplicateCode =
+                err?.code === 11000 &&
+                (err?.keyPattern?.code || String(err?.message || "").includes("code"));
+            if (isDuplicateCode && attempt < MAX_CODE_RETRIES) {
+                continue;
+            }
+            throw err;
+        }
+    }
 
     try {
         await projectStatusService.seedDefaults(project, user._id);

@@ -30,3 +30,5 @@ export const findAllByFilter = (filter, { select = null, sort = { createdAt: -1 
     if (lean) query.lean();
     return query;
 };
+
+export const aggregate = (pipeline) => Project.aggregate(pipeline);

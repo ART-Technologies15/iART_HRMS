@@ -37,7 +37,6 @@ export const createProjectSchema = {
     body: z
         .object({
             name: trimmedString(150),
-            code: trimmedString(40).transform((v) => v.toUpperCase()),
             description: optionalTrimmedString(PROJECT_LIMITS.MAX_TASK_DESCRIPTION_LENGTH).default(""),
             status: z.enum(PROJECT_STATUS).default("planning"),
             priority: z.enum(PRIORITIES).default("medium"),
